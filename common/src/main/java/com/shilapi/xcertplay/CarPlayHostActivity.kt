@@ -524,6 +524,7 @@ class CarPlayHostActivity : ComponentActivity() {
         if (reusedBackgroundSession) {
             L7WiredDiagnostics.event(this, wiredAttempt, "SESSION", "REUSED", outcome = "CONNECTED")
             updateDebugOverlays()
+            suspendWlanStaForP2p()
         } else if (restoredVpnAttempt != null) {
             // ActivityResultRegistry 会交付原授权页结果，不能重建时另开一轮申请。
             // 到达 VPN 阶段前已处理过麦克风许可，先前拒绝也允许继续无麦克风连接。
@@ -3478,6 +3479,21 @@ class CarPlayHostActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Wi-Fi Direct 会话期间停用车机 STA。AOSP 11 在 STA 已连接时把周期扫描间隔设为 0，
+     * 单射频车型扫描时必须离开 P2P 信道，音视频成段丢失；断开后扫描回落到 10 秒级。
+     * 复用后台会话时不走建组流程，因此与建组路径并列调用。
+     */
+    private fun suspendWlanStaForP2p() {
+        if (AirPlayPersistence.loadWirelessHotspotMode(this) != WirelessHotspotMode.WIFI_P2P) return
+        val appContext = applicationContext
+        Thread {
+            com.shilapi.xcertplay.network.GalaxyWlanStaSuspend.suspend(appContext) {
+                android.util.Log.i("GalaxyWlanSta", it)
+            }
+        }.apply { isDaemon = true; name = "galaxy-wlan-sta-suspend" }.start()
+    }
+
     private fun createStatusReporter(
         controllerGeneration: Int,
     ): (CarPlayStatus) -> Unit = { status ->
@@ -3666,7 +3682,9 @@ class CarPlayHostActivity : ComponentActivity() {
             reportStatus = createStatusReporter(controllerGeneration),
             diagnosticSink = GalaxyDiagnosticSink.create(applicationContext),
             localMediaAudioEnabled = localMusic,
-            prepareWirelessHotspot = GalaxyP2pPreparation.forSession(config, this),
+            prepareWirelessHotspot = GalaxyP2pPreparation.forSession(config, this)?.also {
+                suspendWlanStaForP2p()
+            },
             prepareWirelessGroup = GalaxyP2pPreparation.beforeGroup(config),
             wifiScanPauseControl = com.shilapi.xcertplay.network.GalaxyWifiScanPause,
             loadPairRecord = { key, current -> AirPlayPersistence.loadLockdownRecord(this, key, current) },

@@ -8,13 +8,17 @@ import java.util.concurrent.TimeUnit
 object GalaxyWifiScanPause : WifiScanPauseControl {
     private val autojoin = ProcessWifiScanPause(fallback = { _, command -> GalaxyWifiScanShell.run(command) })
 
-    override fun acquire(app: Context, owner: Any, current: () -> Boolean, log: (String) -> Unit) =
+    override fun acquire(app: Context, owner: Any, current: () -> Boolean, log: (String) -> Unit) {
+        // 连接流程每次都会走到这里（含会话复用），比会话激活回调更可靠。
+        runCatching { GalaxyWlanStaSuspend.suspend(app, log) }
         autojoin.acquire(app, owner, current, log)
+    }
 
     override fun recover(app: Context) { autojoin.recover(app) }
 
     override fun release(app: Context, owner: Any, log: (String) -> Unit) {
         autojoin.release(app, owner, log)
+        runCatching { GalaxyWlanStaSuspend.restore(app, log) }
     }
 
     /*

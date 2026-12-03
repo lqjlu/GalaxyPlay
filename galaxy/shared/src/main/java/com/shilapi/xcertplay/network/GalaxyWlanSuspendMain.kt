@@ -36,8 +36,12 @@ object GalaxyWlanSuspendMain {
         val uid = Process.myUid()
         require(uid == ROOT_UID || uid == SHELL_UID)
         require(args.size == 2)
-        val netId = args[1].toIntOrNull() ?: return "FAILED"
         val wifi = connect() ?: return "UNSUPPORTED"
+        // 普通应用读到的 WifiInfo 在 Android 10+ 被脱敏（networkId=-1/0），调用方传来的值不可信；
+        // netId 非正数时由 shell 身份自行解析当前网络。
+        val requested = args[1].toIntOrNull() ?: -1
+        val netId = if (args[0] == DISABLE && requested < 0) currentNetId(wifi) else requested
+        if (netId < 0) return "FAILED"
         // 固定签名反射：Android 11 起两个方法都带 packageName，早期版本没有。
         val disable = find(wifi, "disableNetwork", Int::class.javaPrimitiveType, String::class.java)
         val enable = find(wifi, "enableNetwork", Int::class.javaPrimitiveType,
@@ -48,10 +52,45 @@ object GalaxyWlanSuspendMain {
                 ENABLE -> enable?.let { call(it, wifi, netId, false, SHELL_PACKAGE) } ?: return "UNSUPPORTED"
                 else -> return "FAILED"
             }
-            if (ok) "DONE" else "FAILED"
+            if (ok) "DONE|netId=$netId" else "FAILED|netId=$netId"
         } catch (_: SecurityException) {
             "DENIED"
         }
+    }
+
+    /**
+     * 当前已连接网络的 netId。
+     *
+     * WifiInfo 在 Android 10+ 对任何非系统身份都可能脱敏（实测 shell 下 networkId 仍不可用），
+     * 因此改为读取已配置网络里 isCurrentNetwork=true 的那条。必须用 WifiConfiguration.netId，
+     * 不能用 Network.netId——后者是网络栈 agent id（实测 101），disableNetwork 会失败。
+     */
+    private fun currentNetId(wifi: Any): Int {
+        val list = runCatching {
+            wifi.javaClass.getMethod("getConfiguredNetworks", String::class.java)
+                .invoke(wifi, SHELL_PACKAGE) as? List<*>
+        }.getOrNull().orEmpty()
+        for (config in list) {
+            if (config == null) continue
+            val current = runCatching {
+                config.javaClass.getField("isCurrentNetwork").getBoolean(config)
+            }.getOrDefault(false)
+            if (!current) continue
+            val id = runCatching { config.javaClass.getField("networkId").getInt(config) }.getOrNull()
+            if (id != null && id >= 0) return id
+        }
+        return fromDumpsys()
+    }
+
+    /** 最后兜底：shell 身份直接读 dumpsys，取当前已连接网络的配置 id。 */
+    private fun fromDumpsys(): Int {
+        val text = runCatching {
+            val process = Runtime.getRuntime().exec(
+                arrayOf("sh", "-c", "dumpsys wifi 2>/dev/null | grep -m1 'Current connected network'"))
+            process.inputStream.bufferedReader().readText().also { process.waitFor() }
+        }.getOrNull() ?: return -1
+        return Regex("Current connected network:\\s*(\\d+)").find(text)
+            ?.groupValues?.getOrNull(1)?.toIntOrNull() ?: -1
     }
 
     private fun call(method: java.lang.reflect.Method, wifi: Any, vararg args: Any): Boolean {
