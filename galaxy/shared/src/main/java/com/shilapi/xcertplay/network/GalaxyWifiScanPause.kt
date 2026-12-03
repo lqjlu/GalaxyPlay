@@ -20,13 +20,18 @@ object GalaxyWifiScanPause : WifiScanPauseControl {
     /*
      * IWifiScanner（CMD_DISABLE）路径在 Flyme Android 11 上会让 galaxy-scanner-control 助手
      * 在 Looper 退出时抛 getThread() 空指针并崩溃，且实测停扫不生效；核心 allowAutojoinGlobal
-     * 已能可靠关闭 WifiConnectivityManager 的周期扫描（实车验证：pause 后
-     * wifiConnectivityManagerEnabled=false、60 秒零扫描）。因此会话激活类回调退化为 no-op，
-     * 只保留核心自动加入开关这一条可靠路径，避免每 30 秒重复触发崩溃。
+     * 已能可靠关闭 WifiConnectivityManager 的周期扫描。因此扫描停用的会话回调保持 no-op。
+     *
+     * 会话回调改用于停用 STA：AOSP 11 在 STA 已连接时把周期扫描间隔设为 0，单射频车型在
+     * 扫描期间离开 P2P 信道，音视频成段丢失。此处不依赖建组流程，P2P 组复用时同样生效。
      */
-    override fun sessionActive(app: Context, owner: Any, current: () -> Boolean, log: (String) -> Unit) = Unit
+    override fun sessionActive(app: Context, owner: Any, current: () -> Boolean, log: (String) -> Unit) {
+        runCatching { GalaxyWlanStaSuspend.suspend(app, log) }
+    }
 
-    override fun sessionEnded(app: Context, owner: Any, log: (String) -> Unit) = Unit
+    override fun sessionEnded(app: Context, owner: Any, log: (String) -> Unit) {
+        runCatching { GalaxyWlanStaSuspend.restore(app, log) }
+    }
 
     override fun scanObservation(owner: Any, updated: Boolean?) = Unit
 

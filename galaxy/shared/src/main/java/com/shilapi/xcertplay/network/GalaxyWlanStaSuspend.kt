@@ -27,6 +27,7 @@ object GalaxyWlanStaSuspend {
     private const val NONE = -1
 
     @Volatile private var receiver: BroadcastReceiver? = null
+    private val adb = com.shilapi.xcertplay.hud.BydAdbShell("GalaxyWlanSta")
 
     /** 禁用当前 STA 网络；已禁用或本来未连接时保持幂等。 */
     fun suspend(context: Context, log: (String) -> Unit) {
@@ -48,9 +49,11 @@ object GalaxyWlanStaSuspend {
             watch(app, log)
             return
         }
-        val disabled = runCatching { wifi.disableNetwork(netId) }.getOrDefault(false)
+        // 普通签名的 disableNetwork 会被系统拒绝（需要 NETWORK_SETTINGS），先走 shell 助手。
+        val viaShell = switchViaShell(app, GalaxyWlanSuspendMain.DISABLE, netId)
+        val disabled = viaShell || runCatching { wifi.disableNetwork(netId) }.getOrDefault(false)
         if (disabled) prefs.edit().putInt(KEY_NET_ID, netId).commit()
-        log("WLAN_STA_SUSPEND netId=$netId disabled=$disabled")
+        log("WLAN_STA_SUSPEND netId=$netId disabled=$disabled viaShell=$viaShell")
         watch(app, log)
     }
 
@@ -60,11 +63,25 @@ object GalaxyWlanStaSuspend {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val netId = prefs.getInt(KEY_NET_ID, NONE)
         if (netId < 0) return
+        val viaShell = switchViaShell(app, GalaxyWlanSuspendMain.ENABLE, netId)
         val wifi = app.getSystemService(WifiManager::class.java)
-        val enabled = wifi?.let { runCatching { it.enableNetwork(netId, true) }.getOrDefault(false) } ?: false
+        val enabled = viaShell ||
+            (wifi?.let { runCatching { it.enableNetwork(netId, true) }.getOrDefault(false) } ?: false)
         prefs.edit().remove(KEY_NET_ID).commit()
-        log("WLAN_STA_RESTORE netId=$netId reconnected=$enabled")
+        log("WLAN_STA_RESTORE netId=$netId reconnected=$enabled viaShell=$viaShell")
+        adb.close()
         unwatch(app)
+    }
+
+    /** 经已授权的本地 adb 以 shell 身份运行助手；失败返回 false 交给调用方降级。 */
+    private fun switchViaShell(app: Context, action: String, netId: Int): Boolean {
+        val apk = "'" + app.packageCodePath.replace("'", "'\"'\"'") + "'"
+        val helper = GalaxyWlanSuspendMain::class.java.name
+        val output = runCatching {
+            adb.run(app, "CLASSPATH=$apk app_process /system/bin $helper $action $netId", 10_000)
+        }.getOrNull() ?: return false
+        val prefix = GalaxyWlanSuspendMain.HEADER + "|"
+        return output.lineSequence().map(String::trim).lastOrNull { it.startsWith(prefix) } == prefix + "DONE"
     }
 
     /** 应用启动兜底：进程上次被杀时留下的禁用状态在此清除。 */
