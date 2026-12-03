@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="l7_music_via_bluetooth">Music via vehicle Bluetooth</string>
-    <string name="l7_music_via_bluetooth_note">When on, music plays through the vehicle\'s original Bluetooth A2DP link. CarPlay stops playing music locally and stops requesting media focus, so the two sources no longer interrupt each other. Navigation, Siri and calls are unaffected. Turn off to restore CarPlay Wi-Fi playback. Applies on the next connection.</string>
+    <string name="l7_music_via_bluetooth_note"></string>
 </resources>

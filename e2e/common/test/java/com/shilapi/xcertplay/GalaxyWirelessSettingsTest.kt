@@ -139,7 +139,8 @@ class GalaxyWirelessSettingsTest {
         GalaxyP2pSettings.save(activity, com.shilapi.xcertplay.network.GalaxyP2pRegion.OTHER_CONSERVATIVE)
         settings.update()
         assertTrue(row.isEnabled)
-        assertNull(GalaxyP2pSettings.fixedChannel(activity))
+        // 两个地区策略都只保留 149-165，L7 固定 149 不再因地区切换而失效。
+        assertEquals(149, GalaxyP2pSettings.fixedChannel(activity))
         activity.getSharedPreferences("l7_audio_templates", 0).edit().putString("model", "l6").commit()
         GalaxyP2pSettings.save(activity, com.shilapi.xcertplay.network.GalaxyP2pRegion.MAINLAND_CHINA)
         settings.update()
@@ -199,16 +200,17 @@ class GalaxyWirelessSettingsTest {
         assertEquals(android.provider.Settings.ACTION_WIRELESS_SETTINGS, shadowOf(activity).nextStartedActivity.action)
     }
 
-    @Test fun oldIndoorChannelIsPreservedButNotSelectableForMainlandVehicles() {
+    @Test fun oldIndoorChannelIsMigratedOffAndNeverSelectableForMainlandVehicles() {
         AirPlayPersistence.saveWirelessHotspotMode(activity, WirelessHotspotMode.WIFI_P2P)
         AirPlayPersistence.saveWifiP2pPreferredChannel(activity, 36)
         settings.addDirect(parent)
         val row = rows().first { it.titleView.text == activity.getString(R.string.wifi_direct_channel_title) }
-        assertEquals(36, AirPlayPersistence.loadWifiP2pPreferredChannel(activity))
+        // 36 已不在 149-165 内：l6 非固定车型，读取时回落到“自动”，避免 plan() 越界直接失败。
+        assertEquals(0, AirPlayPersistence.loadWifiP2pPreferredChannel(activity))
         row.performClick()
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
         val labels = (0 until dialog.listView.adapter.count).map { dialog.listView.adapter.getItem(it).toString() }
-        assertFalse(labels.any { it.contains("36") || it.contains("48") })
+        assertFalse(labels.any { it.contains("36") || it.contains("48") || it.contains("2.4 GHz") })
         assertTrue(labels.any { it.contains("149") })
         choose(dialog, 0)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
@@ -234,7 +236,9 @@ class GalaxyWirelessSettingsTest {
         val channel = rows().first { it.titleView.text == activity.getString(R.string.wifi_direct_channel_title) }
         channel.performClick()
         val picker = ShadowAlertDialog.getLatestAlertDialog()
-        assertFalse((0 until picker.listView.adapter.count).any { picker.listView.adapter.getItem(it).toString().contains("5 GHz") })
+        // 地区切换后频道列表仍是 5 GHz 高频段，不再出现 2.4 GHz。
+        assertTrue((0 until picker.listView.adapter.count).any { picker.listView.adapter.getItem(it).toString().contains("5 GHz") })
+        assertFalse((0 until picker.listView.adapter.count).any { picker.listView.adapter.getItem(it).toString().contains("2.4 GHz") })
         choose(picker, 1)
         GalaxyP2pSettings.save(activity, com.shilapi.xcertplay.network.GalaxyP2pRegion.MAINLAND_CHINA)
         picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick()

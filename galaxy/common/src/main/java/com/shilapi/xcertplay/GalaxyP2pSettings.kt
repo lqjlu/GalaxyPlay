@@ -25,6 +25,13 @@ internal object GalaxyP2pSettings {
 
     fun effectiveChannel(context: Context): Int {
         val stored = AirPlayPersistence.loadWifiP2pPreferredChannel(context)
+        // 旧版本可能存过 2.4 GHz 或 36-48；当前地区（仅 149-165）不再允许时必须回落，
+        // 否则 P2pChannelPolicy.plan() 会因越界直接抛错、整个无线连接失败。
+        if (stored != WifiP2pChannels.AUTO && !load(context).policy.allows(stored)) {
+            val fallback = fixedChannel(context) ?: WifiP2pChannels.AUTO
+            saveChannel(context, fallback)
+            return fallback
+        }
         // 显式保存过（含“自动”），或已存着具体频道（旧版本存的值）→ 都以用户选择为准；
         // 只有从未选过（AUTO 且没有标记）时才用车型策略的默认频道。
         if (channelChosen(context) || stored != WifiP2pChannels.AUTO) return stored

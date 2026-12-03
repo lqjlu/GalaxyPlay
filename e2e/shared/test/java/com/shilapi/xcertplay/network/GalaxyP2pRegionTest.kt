@@ -22,10 +22,11 @@ class GalaxyP2pRegionTest {
         }
     }
 
-    @Test fun sharedRadioAlignsAllowedStationAndDefersOtherFiveGhzChannels() {
+    @Test fun sharedRadioAlignsAllowedStationAndNeverFallsBackTo2Ghz() {
         assertEquals(5805, plan(5805).first().frequencyMHz)
-        assertEquals(2437, plan(5200).first().frequencyMHz)
-        assertEquals(listOf(5805, 2437, 2412, 2462, 5745, 5765, 5785, 5825), plan(5805).map { it.frequencyMHz })
+        // 5200 MHz 对应 36 频道，已不在允许集合内，不能被当成对齐目标，只能从 149 起。
+        assertEquals(5745, plan(5200).first().frequencyMHz)
+        assertEquals(listOf(5805, 5745, 5765, 5785, 5825), plan(5805).map { it.frequencyMHz })
     }
 
     @Test fun illegalManualChannelStopsBeforeAnyRequestAndLegalManualNeverFallsBack() {
@@ -46,10 +47,11 @@ class GalaxyP2pRegionTest {
         val frequencies = mutableListOf<Int?>()
         val result = P2pStartupRecovery.create(null, {}, channelPolicy = mainland) {
             frequencies += it.frequencyMHz
-            if (it.frequencyMHz != 2437) throw P2pCreateRejected(WifiP2pManager.ERROR, "synthetic rejection")
+            if (it.frequencyMHz != 5825) throw P2pCreateRejected(WifiP2pManager.ERROR, "synthetic rejection")
         }
-        assertEquals(listOf(5745, 5765, 5785, 5805, 5825, 2437), frequencies)
-        assertEquals(2437, result.frequencyMHz)
+        // 只在本地区允许的 149-165 内回退，绝不跨到 2.4 GHz。
+        assertEquals(listOf(5745, 5765, 5785, 5805, 5825), frequencies)
+        assertEquals(5825, result.frequencyMHz)
         var calls = 0
         assertThrows(WirelessStartupException::class.java) {
             P2pStartupRecovery.create(null, {}, channelPolicy = mainland) {
@@ -59,11 +61,12 @@ class GalaxyP2pRegionTest {
         assertEquals(1, calls)
     }
 
-    @Test fun otherAndUnknownRegionsNeverAssume149AndDoNotChangeGenericCoreDefaults() {
+    @Test fun otherAndUnknownRegionsUseTheSameUpperFiveGhzSetAndDoNotChangeGenericCoreDefaults() {
         assertEquals(GalaxyP2pRegion.MAINLAND_CHINA, GalaxyP2pRegion.fromStored(null))
         assertEquals(GalaxyP2pRegion.OTHER_CONSERVATIVE, GalaxyP2pRegion.fromStored("JP"))
         val other = GalaxyP2pRegion.OTHER_CONSERVATIVE.policy
-        assertTrue(P2pStartupRecovery.plan(5745, channelPolicy = other).all { it.frequencyMHz!! in 2400..2483 })
+        assertTrue(P2pStartupRecovery.plan(5745, channelPolicy = other).all { it.frequencyMHz!! >= 5745 })
+        // 不传地区策略时仍用通用核心默认候选，证明本改动只作用于车载地区策略。
         assertEquals(5180, P2pStartupRecovery.plan(null).first().frequencyMHz)
     }
 }
