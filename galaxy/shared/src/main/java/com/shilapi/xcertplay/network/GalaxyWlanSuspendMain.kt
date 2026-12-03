@@ -41,7 +41,7 @@ object GalaxyWlanSuspendMain {
         // netId 非正数时由 shell 身份自行解析当前网络。
         val requested = args[1].toIntOrNull() ?: -1
         val netId = if (args[0] == DISABLE && requested < 0) currentNetId(wifi) else requested
-        if (netId < 0) return "FAILED"
+        if (netId < 0 && !args[0].startsWith("legacy-")) return "FAILED"
         // 固定签名反射：Android 11 起两个方法都带 packageName，早期版本没有。
         val disable = find(wifi, "disableNetwork", Int::class.javaPrimitiveType, String::class.java)
         val enable = find(wifi, "enableNetwork", Int::class.javaPrimitiveType,
@@ -50,6 +50,13 @@ object GalaxyWlanSuspendMain {
             val ok = when (args[0]) {
                 DISABLE -> disable?.let { call(it, wifi, netId, SHELL_PACKAGE) } ?: return "UNSUPPORTED"
                 ENABLE -> enable?.let { call(it, wifi, netId, false, SHELL_PACKAGE) } ?: return "UNSUPPORTED"
+                // 诊断用：只切 WifiConnectivityManager，不碰网络配置。
+                "legacy-pause", "legacy-restore" -> {
+                    val setter = find(wifi, "enableWifiConnectivityManager", Boolean::class.javaPrimitiveType)
+                        ?: return "UNSUPPORTED"
+                    call(setter, wifi, args[0] == "legacy-restore")
+                    return "DONE|netId=0"
+                }
                 else -> return "FAILED"
             }
             if (ok) "DONE|netId=$netId" else "FAILED|netId=$netId"
