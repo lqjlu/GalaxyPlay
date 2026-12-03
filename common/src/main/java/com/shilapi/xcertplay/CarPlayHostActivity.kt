@@ -3666,7 +3666,7 @@ class CarPlayHostActivity : ComponentActivity() {
             reportStatus = createStatusReporter(controllerGeneration),
             diagnosticSink = GalaxyDiagnosticSink.create(applicationContext),
             localMediaAudioEnabled = localMusic,
-            prepareWirelessHotspot = GalaxyP2pPreparation.forSession(config),
+            prepareWirelessHotspot = GalaxyP2pPreparation.forSession(config, this),
             prepareWirelessGroup = GalaxyP2pPreparation.beforeGroup(config),
             wifiScanPauseControl = com.shilapi.xcertplay.network.GalaxyWifiScanPause,
             loadPairRecord = { key, current -> AirPlayPersistence.loadLockdownRecord(this, key, current) },
