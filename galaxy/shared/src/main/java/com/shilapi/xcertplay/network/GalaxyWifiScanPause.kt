@@ -7,28 +7,30 @@ import java.util.concurrent.TimeUnit
 /** 与 P2P 广播配置共用已有本机维护通道；不启用服务或修改 ADB 设置。 */
 object GalaxyWifiScanPause : WifiScanPauseControl {
     private val autojoin = ProcessWifiScanPause(fallback = { _, command -> GalaxyWifiScanShell.run(command) })
-    private val connected = GalaxyConnectedScanGuard()
 
     override fun acquire(app: Context, owner: Any, current: () -> Boolean, log: (String) -> Unit) =
         autojoin.acquire(app, owner, current, log)
 
-    override fun recover(app: Context) { autojoin.recover(app); connected.recover(app) }
+    override fun recover(app: Context) { autojoin.recover(app) }
 
     override fun release(app: Context, owner: Any, log: (String) -> Unit) {
-        connected.release(app, owner, log)
         autojoin.release(app, owner, log)
     }
 
-    override fun sessionActive(app: Context, owner: Any, current: () -> Boolean, log: (String) -> Unit) =
-        connected.connected(app, owner, current, log)
+    /*
+     * IWifiScanner（CMD_DISABLE）路径在 Flyme Android 11 上会让 galaxy-scanner-control 助手
+     * 在 Looper 退出时抛 getThread() 空指针并崩溃，且实测停扫不生效；核心 allowAutojoinGlobal
+     * 已能可靠关闭 WifiConnectivityManager 的周期扫描（实车验证：pause 后
+     * wifiConnectivityManagerEnabled=false、60 秒零扫描）。因此会话激活类回调退化为 no-op，
+     * 只保留核心自动加入开关这一条可靠路径，避免每 30 秒重复触发崩溃。
+     */
+    override fun sessionActive(app: Context, owner: Any, current: () -> Boolean, log: (String) -> Unit) = Unit
 
-    override fun sessionEnded(app: Context, owner: Any, log: (String) -> Unit) = connected.release(app, owner, log)
+    override fun sessionEnded(app: Context, owner: Any, log: (String) -> Unit) = Unit
 
-    override fun scanObservation(owner: Any, updated: Boolean?) {
-        if (updated == null) connected.listening(owner) else connected.observe(owner, updated)
-    }
+    override fun scanObservation(owner: Any, updated: Boolean?) = Unit
 
-    override fun diagnosticSnapshot(owner: Any) = connected.snapshot(owner)
+    override fun diagnosticSnapshot(owner: Any): String = "ScanGuard stage=CORE_AUTOJOIN_ONLY"
 }
 
 internal object GalaxyWifiScanShell {

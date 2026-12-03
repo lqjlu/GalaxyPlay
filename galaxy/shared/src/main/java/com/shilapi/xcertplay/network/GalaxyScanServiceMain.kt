@@ -11,7 +11,14 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
-/** Android 11 扫描服务控制入口；停止扫描实现，不切换 Wi-Fi、P2P 接口或已有连接。 */
+/**
+ * Android 11 扫描服务控制入口；停止扫描实现，不切换 Wi-Fi、P2P 接口或已有连接。
+ *
+ * 当前 GalaxyWifiScanPause 不再调用本助手：IWifiScanner 的 CMD_DISABLE 在 Flyme Android 11 上
+ * 会让 galaxy-scanner-control 线程在 Looper 退出时抛 getThread() 空指针并崩溃，且停扫不生效；
+ * 停扫统一改走核心 WifiScanPauseMain（IWifiManager.allowAutojoinGlobal）。保留本入口供其他
+ * 固件参考，若启用需实车确认崩溃与停扫结果。
+ */
 object GalaxyScanServiceMain {
     @JvmStatic fun main(args: Array<String>) {
         Thread({ Thread.sleep(12_000); exitProcess(2) }, "galaxy-scanner-deadline")
