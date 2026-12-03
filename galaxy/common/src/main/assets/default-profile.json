@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "source": "银河 L7 实车调校导出（2026-12-03）",
+  "preferences": {
+    "xcertplay_airplay": {
+      "display_fps": 60,
+      "display_scale_percent": 80,
+      "hevc_enabled": true,
+      "hevc_software_decoder": true,
+      "adapt_pip_resolution": true,
+      "audio_focus_enabled": false
+    },
+    "l7_audio_templates": {
+      "model": "l7",
+      "mode": "custom",
+      "mode_custom": "system",
+      "mode_l6": "l6"
+    }
+  },
+  "first_run": {
+    "diplay": {
+      "auto_connect": true
+    },
+    "l7_floating_navigation": {
+      "in_app": false,
+      "desktop": false
+    },
+    "xcertplay_airplay": {
+      "auto_start_on_boot": true
+    }
+  }
+}

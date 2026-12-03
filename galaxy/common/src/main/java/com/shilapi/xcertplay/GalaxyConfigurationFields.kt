@@ -100,6 +100,46 @@ internal object GalaxyConfigurationFields {
         else -> false
     }
 
+    /** 出厂默认取自 assets/default-profile.json：首装即实车调校值，不必再逐项重设。 */
+    private const val DEFAULT_ASSET = "default-profile.json"
+
+    private fun bundled(context: Context): org.json.JSONObject? = runCatching {
+        org.json.JSONObject(context.assets.open(DEFAULT_ASSET).use { it.readBytes().toString(Charsets.UTF_8) })
+    }.getOrNull()
+
+    private fun bundledDefaults(context: Context): Map<String, Map<String, Any?>> =
+        bundled(context)?.optJSONObject("preferences")?.let { preferences ->
+            preferences.keys().asSequence().associateWith { space ->
+                val group = preferences.optJSONObject(space) ?: return@associateWith emptyMap()
+                group.keys().asSequence().filter { allowed(space, it) }
+                    .associateWith { key -> group.get(key) }
+            }
+        }.orEmpty()
+
+    /** 只写入尚未存在的键，已有用户选择不会被内置默认覆盖。 */
+    fun seedFirstRun(context: Context) {
+        val groups = bundled(context)?.optJSONObject("first_run") ?: return
+        groups.keys().forEach { space ->
+            val group = groups.optJSONObject(space) ?: return@forEach
+            val prefs = context.getSharedPreferences(space, 0)
+            val editor = prefs.edit()
+            var changed = false
+            group.keys().forEach { key ->
+                if (prefs.contains(key)) return@forEach
+                when (val value = group.get(key)) {
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Float -> editor.putFloat(key, value)
+                    is String -> editor.putString(key, value)
+                    else -> return@forEach
+                }
+                changed = true
+            }
+            if (changed) editor.apply()
+        }
+    }
+
     fun defaults(context: Context, vehicleOnly: Boolean = true): Map<String, Map<String, Any?>> {
         val groups = names.associateWith { mutableMapOf<String, Any?>() }
         fields.forEach { groups.getValue(it.space)[it.key] = it.default }
@@ -135,6 +175,10 @@ internal object GalaxyConfigurationFields {
         CarPlayPicture.keys.forEach { groups.getValue("carplay_picture")[it] = CarPlayPicture.defaultValue(it) }
         groups.getValue("l7_remote_log")["endpoint"] = context.getString(R.string.l7_log_default_url)
         groups.getValue("l7_remote_log")["authorization"] = context.getString(R.string.l7_log_default_authorization)
+        // 内置实车调校覆盖同名字段，确保首装与设备当前配置一致。
+        bundledDefaults(context).forEach { (space, values) ->
+            groups[space]?.let { group -> values.forEach { (key, value) -> if (value != null) group[key] = value } }
+        }
         return groups.mapValues { (space, values) -> values.filterKeys { !vehicleOnly || vehicleAllowed(space, it) } }
     }
 

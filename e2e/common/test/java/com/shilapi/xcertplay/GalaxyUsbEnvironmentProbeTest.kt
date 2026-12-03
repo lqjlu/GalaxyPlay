@@ -102,6 +102,6 @@ class GalaxyUsbEnvironmentProbeTest {
         assertEquals("settings-debug-carplay", L7Routes.normalize("settings-debug-carplay"))
         assertEquals("settings-debug-environment", L7Routes.back("settings-debug-carplay"))
         assertEquals("settings-debug", L7Routes.back("settings-debug-environment"))
-        assertEquals("settings", L7Routes.back("settings-debug"))
+        assertEquals("settings-other", L7Routes.back("settings-debug"))
     }
 }

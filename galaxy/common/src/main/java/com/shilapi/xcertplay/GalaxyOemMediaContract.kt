@@ -41,8 +41,11 @@ internal class GalaxyOemMediaContract(val api: Class<*>, val client: Class<*>, v
         val capabilities = listOf("isCollected", "isDownloaded", "isSupportCollect", "isSupportDownload",
             "isSupportLoopModeSwitch", "isSupportVrCtrlPlayStatus")
         val integers = listOf("getVip", "getPlayingMediaListType", "getPlayingItemPositionInQueue", "getRadioMode", "getDisplayId")
+        // 歌词 getter：当前歌词句与完整歌词内容为文字，歌词文件为 URI；老 SDK 可能缺失，逐项可选。
+        val lyrics = listOf("getCurrentLyricSentence", "getLyricContent").mapNotNull { optional(info, it, String::class.java) } +
+            listOfNotNull(optional(info, "getLyric", Uri::class.java))
         infoMethods = (required + capabilities.mapNotNull { optional(info, it, Boolean::class.javaPrimitiveType!!) } +
-            integers.mapNotNull { optional(info, it, Int::class.javaPrimitiveType!!) }).toTypedArray()
+            integers.mapNotNull { optional(info, it, Int::class.javaPrimitiveType!!) } + lyrics).toTypedArray()
         for (name in listOf("requestPlay", "unregister")) method(api, name, Boolean::class.javaPrimitiveType!!, Any::class.java, overridable = false)
         method(api, "updateMusicPlaybackState", Boolean::class.javaPrimitiveType!!, Any::class.java, info, overridable = false)
         method(api, "updateMediaSourceTypeList", Boolean::class.javaPrimitiveType!!, Any::class.java, IntArray::class.java, overridable = false)

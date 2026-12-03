@@ -26,6 +26,9 @@ class GalaxyOemPlaybackSnapshotTest {
         fun getUuid(): String? = null
         fun getVip(): Int = -1
         fun getPlayingMediaListType(): Int = 0
+        fun getCurrentLyricSentence(): String? = null
+        fun getLyricContent(): String? = null
+        fun getLyric(): Uri? = null
         fun isSupportCollect(): Boolean = true
         fun isSupportDownload(): Boolean = true
         fun isSupportLoopModeSwitch(): Boolean = true
@@ -35,7 +38,7 @@ class GalaxyOemPlaybackSnapshotTest {
     private var active = true
     private var cover = Uri.parse("content://synthetic/current")
     private val value = CarPlayNowPlaying(title = "synthetic", durationMillis = 180123, playing = true, playbackKnown = true)
-    private fun snapshot(control: Boolean = true) = GalaxyOemPlaybackSnapshot(app, value, 6, "track-one",
+    private fun snapshot(control: Boolean = true, songTitle: String? = "synthetic song") = GalaxyOemPlaybackSnapshot(app, value, songTitle, 6, "track-one",
         { active }, { cover }, control)
     private fun get(snapshot: GalaxyOemPlaybackSnapshot, name: String) = snapshot.invoke(null, Getters::class.java.getMethod(name), null)
 
@@ -49,8 +52,9 @@ class GalaxyOemPlaybackSnapshotTest {
         assertNotEquals(intent, player)
         assertNull(shadowOf(intent).savedIntent.action)
         assertEquals(GalaxyMediaEntry.PLAYER_ACTION, shadowOf(player).savedIntent.action)
-        assertEquals(GalaxySettingsActivity::class.java.name, shadowOf(player).savedIntent.component?.className)
-        assertEquals("home", shadowOf(player).savedIntent.getStringExtra("page"))
+        // 小窗放大直连投屏窗口，不再经设置页中转。
+        assertEquals(CarPlayHostActivity::class.java.name, shadowOf(player).savedIntent.component?.className)
+        assertNull(shadowOf(player).savedIntent.getStringExtra("page"))
         assertTrue(shadowOf(player).flags and PendingIntent.FLAG_IMMUTABLE != 0)
         assertEquals(GalaxySettingsActivity::class.java.name, shadowOf(intent).savedIntent.component?.className)
         assertEquals("home", shadowOf(intent).savedIntent.getStringExtra("page"))
@@ -73,5 +77,14 @@ class GalaxyOemPlaybackSnapshotTest {
         for (name in listOf("getTitle", "getArtwork", "getLaunchIntent", "getPlayerIntent", "getAppIcon")) assertNull(get(snapshot, name))
         assertEquals(0L, get(snapshot, "getDuration"))
         assertEquals(false, get(snapshot, "isSupportVrCtrlPlayStatus"))
+    }
+    @Test fun titleShowsRememberedSongNameAndLyricSentenceCarriesCurrentText() {
+        val snapshot = snapshot(songTitle = "歌名")
+        assertEquals("歌名", get(snapshot, "getTitle"))
+        assertEquals("synthetic", get(snapshot, "getCurrentLyricSentence"))
+        assertEquals("synthetic", get(snapshot, "getLyricContent"))
+        assertNull(get(snapshot, "getLyric"))
+        // 未记忆歌名时标题位回退到当前 title，不落空。
+        assertEquals("synthetic", get(snapshot(songTitle = null), "getTitle"))
     }
 }

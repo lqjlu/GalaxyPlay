@@ -20,9 +20,8 @@ internal object L7AudioSettings {
                 open(title, current, role) { value -> apply(value); refresh() }
             })
             val routing = L7AudioTemplates.load(context)
-            card.addView(L7Components.switchRow(context, text(R.string.l7_audio_bus),
-                text(if (routing.hasOutputBuses) R.string.l7_template_bus_custom_note else R.string.l7_template_bus_unconfigured),
-                routing.preferBus) {
+            // 该开关不展示说明小字；是否可用仍由配置里是否存在 BUS 输出地址决定。
+            card.addView(L7Components.switchRow(context, text(R.string.l7_audio_bus), "", routing.preferBus) {
                 change(context) {
                     L7AudioTemplates.saveCustom(context, L7AudioTemplates.load(context).withBusEnabled(it))
                 }

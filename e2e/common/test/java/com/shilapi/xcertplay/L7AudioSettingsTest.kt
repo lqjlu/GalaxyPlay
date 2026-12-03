@@ -74,7 +74,8 @@ class L7AudioSettingsTest {
             L7AudioSettings.page(context, parent) { _, _, _, _ -> }
             val bus = row(parent, context.getString(R.string.l7_audio_bus))!!
             assertFalse(bus.isEnabled)
-            assertEquals(context.getString(R.string.l7_template_bus_unconfigured), bus.descriptionView.text.toString())
+            // 该行不展示说明小字，禁用状态即唯一提示。
+            assertEquals("", bus.descriptionView.text.toString())
             bus.performClick()
             assertEquals(before, L7AudioTemplates.load(context).toJson())
             assertEquals(mode, L7AudioTemplates.mode(context))

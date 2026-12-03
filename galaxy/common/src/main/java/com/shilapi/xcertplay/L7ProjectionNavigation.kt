@@ -32,6 +32,8 @@ internal class L7ProjectionNavigation(
         navigate(destination)
     }
     internal val handle = ImageButton(context)
+    /** 应用内左栏始终是整高固定列；只有投屏浮层保留可收起的悬浮卡片。 */
+    private val column = !projection
     private var settingsPage = false
     private var connected = false
     private var floatingEnabled = L7FloatingNavigationPreferences.inAppEnabled(context)
@@ -65,6 +67,7 @@ internal class L7ProjectionNavigation(
             setOnTouchListener { _, event -> drag(event) }
         }
         addView(handle, LayoutParams(dp(64), dp(64)))
+        updatePanelLayout()
         refreshAppearance()
         showExpanded(true)
     }
@@ -98,23 +101,25 @@ internal class L7ProjectionNavigation(
         val wasSettings = settingsPage
         settingsPage = L7Routes.navigation(page) == "settings"
         if (wasSettings != settingsPage) updatePanelLayout()
-        navigation.select(if (settingsPage) "settings" else "home")
+        navigation.select(if (settingsPage) L7Routes.navigationItem(page) else "home")
         showExpanded(if (wasSettings && !settingsPage) false else expanded)
     }
 
     private fun updatePanelLayout() {
-        // 五个按钮复用原实例和坐标；设置页只将底板延伸为整高左栏。
+        // 五个按钮复用原实例和坐标；应用内把底板延伸为整高左栏，投屏时保持紧凑悬浮卡片。
         val inset = dp(MENU_INSET)
         panel.layoutParams = LayoutParams(
-            if (settingsPage) settingsColumnWidth(context) else dp(MENU_WIDTH),
-            if (settingsPage) -1 else -2, Gravity.TOP or Gravity.START,
+            if (column) settingsColumnWidth(context) else dp(MENU_WIDTH),
+            if (column) -1 else -2, Gravity.TOP or Gravity.START,
         ).apply {
-            val margin = if (settingsPage) 0 else inset
+            val margin = if (column) 0 else inset
             setMargins(margin, margin, margin, margin)
         }
-        val padding = if (settingsPage) inset else 0
+        val padding = if (column) inset else 0
         panel.setPadding(padding, padding, padding, padding)
-        if (settingsPage) L7SettingsStyle.navigation(panel) else L7MenuSurface.navigation(panel)
+        if (column) L7SettingsStyle.navigation(panel) else L7MenuSurface.navigation(panel)
+        // 整高左栏让入口沿竖直方向均分，首尾贴住两端。
+        navigation.setStretch(column)
     }
 
     private fun showExpanded(value: Boolean) {
@@ -122,10 +127,11 @@ internal class L7ProjectionNavigation(
         floatingEnabled = L7FloatingNavigationPreferences.inAppEnabled(context)
         val hidden = projection && !floatingEnabled
         val fixedMenu = !projection && !floatingEnabled
-        expanded = !hidden && (value || settingsPage || fixedMenu)
+        // 应用内左栏是常驻整高列，不参与收起；投屏浮层仍按开关与选中状态显示。
+        expanded = !hidden && (column || value || fixedMenu)
         panel.visibility = if (expanded) VISIBLE else GONE
-        // 关闭悬浮后首页保留固定菜单，投屏完全透传；设置左栏始终可用。
-        scrim.visibility = if (expanded && !settingsPage && !fixedMenu) VISIBLE else GONE
+        // 常驻左栏不需要遮罩；投屏浮层展开时仍用点击收起。
+        scrim.visibility = if (expanded && !column && !fixedMenu) VISIBLE else GONE
         handle.visibility = if (!expanded && !hidden) VISIBLE else GONE
         positionHandle()
     }

@@ -469,7 +469,17 @@ class CarPlayHostActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (L7AppExit.exiting) { finish(); return }
+        // 原厂小窗「放大」直接拉起投屏窗口；只在既有会话上回前台，绝不由过期卡片新建连接。
+        val playerEntry = GalaxyMediaEntry.consume(intent)
         if (!L7Agreement.require(this)) return
+        if (playerEntry) {
+            if (!CarPlayBackgroundSession.active || CarPlayBackgroundSession.isStopping()) {
+                startActivity(Intent(this, GalaxySettingsActivity::class.java).putExtra("page", "home")
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                finish(); return
+            }
+            L7StartupGuard.authorizeHost(this)
+        }
         if (!L7StartupGuard.enterHost(this)) return
         L7DesktopNavigation.attach(this)
         languagePreferenceAtCreate = AppLocale.preference(this)
@@ -735,6 +745,8 @@ class CarPlayHostActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // 已在前台时小窗放大只需回到本窗口，动作在此消费掉，不重复触发启动流程。
+        GalaxyMediaEntry.consume(intent)
         if (!L7Agreement.require(this)) return
         if (!L7StartupGuard.enterHost(this)) return
         // USB 插入（含 MFi 认证芯片 CH341）不改变连接方式：连接通道始终跟随「默认使用无线连接」设置。

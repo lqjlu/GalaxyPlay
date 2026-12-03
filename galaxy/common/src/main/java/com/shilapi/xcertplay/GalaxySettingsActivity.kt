@@ -405,7 +405,7 @@ class GalaxySettingsActivity : ComponentActivity() {
             content.addView(label(pageTitle(), 28, TEXT, true).apply { setPadding(0, dp(12), 0, dp(20)) })
         }
         when (page) {
-            "settings" -> settingsL7(content)
+            "settings", "settings-other" -> settingsL7(content)
             "settings-vehicle" -> Unit
             "settings-connection" -> connectionChoicesL7(content)
             "settings-connection-wireless" -> connectionSettingsL7(content)
@@ -448,7 +448,7 @@ class GalaxySettingsActivity : ComponentActivity() {
                     L7Routes.isDebug(page) -> R.string.l7_probe_back_debug
                     else -> R.string.l7_back_settings
                 }),
-                onBack = if (page == "settings") null else ({ page = L7Routes.back(page); render() })
+                onBack = if (L7Routes.topLevel(page)) null else ({ page = L7Routes.back(page); render() })
             ), LinearLayout.LayoutParams(-1, -2))
         })
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
@@ -460,9 +460,8 @@ class GalaxySettingsActivity : ComponentActivity() {
             contentScroll = configurationPage!!.view.scroll
         } else body.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(body, LinearLayout.LayoutParams(0, -1, 1f).apply {
-            // 关闭应用内悬浮后首页菜单固定显示，正文为菜单留位，不遮挡连接按钮。
-            if (settingsPage || !L7FloatingNavigationPreferences.inAppEnabled(this@GalaxySettingsActivity))
-                marginStart = L7ProjectionNavigation.settingsColumnWidth(this@GalaxySettingsActivity)
+            // 应用内左栏恒为整高列，正文始终为其留位，不遮挡连接按钮。
+            marginStart = L7ProjectionNavigation.settingsColumnWidth(this@GalaxySettingsActivity)
         })
         showL7Content(root)
         val expectedPage = page
@@ -476,7 +475,7 @@ class GalaxySettingsActivity : ComponentActivity() {
             return
         }
         when {
-            destination == "connection" -> GalaxyConnectionMenu.select(this) {
+            destination == "reconnect" -> GalaxyConnectionMenu.select(this) {
                 page = "settings-connection"; render()
             }
             destination == "exit" -> L7AppExit.confirm(this)
@@ -520,6 +519,7 @@ class GalaxySettingsActivity : ComponentActivity() {
         "settings-general" -> R.string.application_settings_title
         "settings-permissions" -> R.string.permissions_and_connection_help
         "settings" -> R.string.settings
+        "settings-other" -> R.string.l7_nav_other
         "settings-debug" -> R.string.l7_probe_title
         "settings-debug-environment" -> R.string.carplay_environment_category
         "settings-debug-carplay" -> R.string.carplay_environment_title
@@ -540,9 +540,6 @@ class GalaxySettingsActivity : ComponentActivity() {
 
     private fun settingsL7(content: LinearLayout) {
         val entries = listOf(
-            Triple("settings-vehicle", R.string.config_page_title, R.drawable.ic_l7_preferences),
-            Triple("settings-connection", R.string.connection_setup, R.drawable.ic_l7_connection),
-            Triple("settings-general", R.string.application_settings_title, R.drawable.ic_l7_settings),
             Triple("settings-permissions", R.string.permissions_and_connection_help, R.drawable.ic_l7_permissions),
             Triple("settings-debug", R.string.l7_probe_title, R.drawable.ic_l7_debug),
             Triple("settings-logs", R.string.l7_logs_title, R.drawable.ic_l7_agreement),
@@ -621,8 +618,7 @@ class GalaxySettingsActivity : ComponentActivity() {
     private fun homeL7(content: LinearLayout) {
         content.gravity = Gravity.CENTER
         val inset = if (resources.configuration.screenWidthDp < 600) 16 else 24
-        val menuWidth = if (L7FloatingNavigationPreferences.inAppEnabled(this)) 0
-            else L7ProjectionNavigation.settingsColumnWidth(this)
+        val menuWidth = L7ProjectionNavigation.settingsColumnWidth(this)
         val width = (dp(resources.configuration.screenWidthDp - inset * 2) - menuWidth).coerceIn(1, dp(560))
         homePanel = L7HomePanel(this,
             onQuickConnect = {
@@ -631,7 +627,7 @@ class GalaxySettingsActivity : ComponentActivity() {
             },
             onWireless = { page = "settings-connection-wireless"; render() },
             onUsb = { page = "settings-connection-usb"; render() },
-            onSettings = { page = "settings"; render() },
+            onSettings = { page = "settings-other"; render() },
         ).also { content.addView(it, LinearLayout.LayoutParams(width, -2)) }
         // 悬浮权限提示留在首页内容中；连接状态统一由菜单「画面」显示。
         desktopPermissionHint = L7Components.text(this, getString(R.string.l7_desktop_home_permission), secondary = true).apply {

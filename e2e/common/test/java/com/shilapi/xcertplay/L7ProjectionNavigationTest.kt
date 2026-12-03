@@ -38,36 +38,35 @@ class L7ProjectionNavigationTest {
         (if (view.isClickable && !view.contentDescription.isNullOrEmpty()) listOf(view) else emptyList()) +
             if (view is ViewGroup) (0 until view.childCount).flatMap { actions(view.getChildAt(it)) } else emptyList()
 
-    @Test fun compactMenuHasFiveActionsWithConnectionBelowDisplay() {
+    @Test fun inAppColumnExposesAllTopLevelActionsAndNeverCollapses() {
         val context = activity()
         val destinations = mutableListOf<String>()
         val overlay = L7ProjectionNavigation(context, {}) { destinations += it }
         layout(overlay)
         val panel = overlay.getChildAt(1)
         val buttons = actions(panel)
-        assertEquals(listOf("画面", "连接", "设置", "车机", "退出"), buttons.map { it.contentDescription.toString() })
+        assertEquals(listOf("画面", "重连", "连接", "偏好", "应用", "其他", "车机", "退出"),
+            buttons.map { it.contentDescription.toString() })
         buttons[0].performClick()
-        assertFalse(overlay.expanded)
-        overlay.expand()
+        assertTrue(overlay.expanded)
         buttons[1].performClick()
-        assertFalse(overlay.expanded)
-        overlay.expand()
-        buttons[2].performClick()
-        assertFalse(overlay.expanded)
-        overlay.expand()
-        buttons[3].performClick()
-        assertFalse(overlay.expanded)
-        overlay.expand()
+        assertTrue(overlay.expanded)
         buttons[4].performClick()
         assertTrue(overlay.expanded)
-        assertEquals(listOf("home", "connection", "settings", "car-home", "exit"), destinations)
+        buttons[7].performClick()
+        assertTrue(overlay.expanded)
+        assertEquals(listOf("home", "reconnect", "app-settings", "exit"), destinations)
+        // 应用内左栏是整高固定列：首项贴顶、末项贴底，正文不会被遮罩变暗。
+        assertEquals(0, panel.top)
+        assertEquals(overlay.height, panel.bottom)
+        assertEquals(View.GONE, overlay.getChildAt(0).visibility)
     }
 
     @Test fun connectedCollapseAndManualExpansionKeepFullVideoBounds() {
         val context = activity()
         val root = FrameLayout(context)
         val video = View(context)
-        val overlay = L7ProjectionNavigation(context, {}) {}
+        val overlay = L7ProjectionNavigation(context, {}, projection = true) {}
         root.addView(video, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         layout(root)
@@ -101,15 +100,16 @@ class L7ProjectionNavigationTest {
         val icon = iconFrame.getChildAt(0) as ImageView
         val dot = iconFrame.getChildAt(1)
         val label = picture.getChildAt(1) as TextView
-        fun bounds() = buttons.map { listOf(it.left, it.top, it.width, it.height) }
-        val originalBounds = bounds()
+        // 整高左栏：可见入口等分高度，出现/消失「重连」后重新均分。
+        fun evenHeights() = buttons.filter { it.visibility != View.GONE }
+            .map { it.height }.let { heights -> (heights.maxOrNull() ?: 0) - (heights.minOrNull() ?: 0) <= 1 }
         assertEquals(View.INVISIBLE, dot.visibility)
         overlay.setConnected(true)
         layout(overlay)
         assertTrue(overlay.expanded)
-        assertTrue(buttons[2].isSelected)
+        assertTrue(buttons[5].isSelected)
         assertFalse(picture.isSelected)
-        assertEquals(originalBounds, bounds())
+        assertTrue(evenHeights())
         assertEquals(View.VISIBLE, dot.visibility)
         assertEquals("重连", buttons[1].contentDescription)
         assertEquals(context.getColor(R.color.product_ui_connected), label.currentTextColor)
@@ -123,10 +123,12 @@ class L7ProjectionNavigationTest {
         overlay.setConnected(false)
         layout(overlay)
         assertEquals(View.INVISIBLE, dot.visibility)
-        assertEquals("连接", buttons[1].contentDescription)
+        // 「重连」入口隐藏后，左栏只留一个「连接」。
+        assertEquals(View.GONE, buttons[1].visibility)
+        assertEquals("连接", buttons[2].contentDescription)
         assertEquals("画面", picture.contentDescription)
         assertEquals(context.getColor(R.color.product_ui_accent), label.currentTextColor)
-        assertEquals(originalBounds, bounds())
+        assertTrue(evenHeights())
     }
 
     @Test fun collapsedOverlayPassesTouchesButExpandedPanelConsumesOutsideTap() {
@@ -135,7 +137,7 @@ class L7ProjectionNavigationTest {
         val root = FrameLayout(context)
         root.addView(View(context).apply { setOnTouchListener { _, _ -> videoTouches++; true } },
             FrameLayout.LayoutParams(-1, -1))
-        val overlay = L7ProjectionNavigation(context, {}) {}
+        val overlay = L7ProjectionNavigation(context, {}, projection = true) {}
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         context.setContentView(root)
         layout(root)
@@ -178,7 +180,16 @@ class L7ProjectionNavigationTest {
             assertEquals(originalButtons, buttonBounds())
             assertEquals(0f, panel.elevation, .001f)
             buttons.zip(actions(panel)).forEach { (before, after) -> assertSame(before, after) }
-            assertEquals(listOf("设置"), buttons.filter { it.isSelected }.map { it.contentDescription.toString() })
+            // 页面对应的一级入口在左栏高亮：settings→其他，display→偏好/应用等。
+            val selected = buttons.filter { it.isSelected }.map { it.contentDescription.toString() }
+            val expected = when (L7Routes.navigationItem(page)) {
+                "preferences" -> "偏好"
+                "connection" -> "连接"
+                "app-settings" -> "应用"
+                "other" -> "其他"
+                else -> "画面"
+            }
+            assertEquals(listOf(expected), selected)
         }
         touch(root, MotionEvent.ACTION_DOWN, 900f, 1200f)
         touch(root, MotionEvent.ACTION_UP, 900f, 1200f)
@@ -189,17 +200,17 @@ class L7ProjectionNavigationTest {
         touch(root, MotionEvent.ACTION_UP, 20f, 1300f)
         assertEquals(2, contentTouches)
         overlay.showPage("home")
-        assertFalse(overlay.expanded)
-        overlay.expand()
+        assertTrue(overlay.expanded)
         layout(root)
+        // 首页与设置页共用同一条整高左栏，不再缩回悬浮卡片。
         assertEquals(bounds, listOf(panel.left, panel.top, panel.width, panel.height))
         assertTrue(buttons[0].isSelected)
-        assertFalse(buttons[1].isSelected)
+        assertFalse(buttons[3].isSelected)
     }
 
     @Test fun dragClampsPersistsAndKeepsMenuFixedOnLeft() {
         val context = activity()
-        val overlay = L7ProjectionNavigation(context, {}) {}
+        val overlay = L7ProjectionNavigation(context, {}, projection = true) {}
         layout(overlay)
         val initialPanel = overlay.getChildAt(1)
         val originalBounds = listOf(initialPanel.x, initialPanel.y, initialPanel.width.toFloat(), initialPanel.height.toFloat())
@@ -213,7 +224,7 @@ class L7ProjectionNavigationTest {
         layout(overlay)
         assertTrue(overlay.expanded)
         assertEquals(originalBounds, listOf(initialPanel.x, initialPanel.y, initialPanel.width.toFloat(), initialPanel.height.toFloat()))
-        val restored = L7ProjectionNavigation(context, {}) {}
+        val restored = L7ProjectionNavigation(context, {}, projection = true) {}
         layout(restored, 600, 800)
         restored.collapse()
         layout(restored, 600, 800)
@@ -234,7 +245,7 @@ class L7ProjectionNavigationTest {
 
     @Test fun transparencyRefreshDoesNotResetPanelStateOrPosition() {
         val context = activity()
-        val overlay = L7ProjectionNavigation(context, {}) {}
+        val overlay = L7ProjectionNavigation(context, {}, projection = true) {}
         layout(overlay)
         overlay.collapse()
         val x = overlay.handle.x

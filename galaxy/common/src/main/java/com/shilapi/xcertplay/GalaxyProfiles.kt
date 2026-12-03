@@ -64,6 +64,8 @@ internal class GalaxyProfiles(private val context: Context,
     private fun initialize() {
         if (selection.baseFile.exists() || File(selection.baseFile.path + ".bak").exists()) return
         folder.mkdirs()
+        // 首装先落内置默认（自动连接、悬浮入口等不随配置文件走的开关），再捕获车型参数。
+        GalaxyConfigurationFields.seedFirstRun(context)
         // 首次捕获必须先完成既有音频迁移；不会确认尚未选择的车型。
         L7AudioTemplates.mode(context)
         val labels = AppLocale.wrap(context)

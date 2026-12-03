@@ -96,7 +96,8 @@ internal class GalaxyConfigurationPage(private val activity: ComponentActivity,
             .setNegativeButton(R.string.profile_keep_editing, null)
             .setPositiveButton(R.string.profile_discard) { _, _ -> state.original?.let { state.load(it, state.selected ?: it, state.sourceTemplate) }; bind(); action() }.show()
     }
-    private fun resetCurrent() {
+    /** 配置页不再提供「重置」按钮；保留重置流程并允许回归测试直接驱动。 */
+    internal fun resetCurrent() {
         if (closed || resetDialog?.isShowing == true || templateDialog?.isShowing == true) return
         val profile = state.original ?: return
         val model = L7AudioTemplates.model(activity)
