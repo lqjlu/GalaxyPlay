@@ -217,6 +217,10 @@ object AirPlayPersistence {
 
     fun saveBluetoothMediaExclusive(context: Context, enabled: Boolean) = GalaxyPreferencePolicy.saveBluetoothMediaExclusive(context, enabled)
 
+    fun loadMusicTransport(context: Context): String = GalaxyPreferencePolicy.loadMusicTransport(context)
+
+    fun saveMusicTransport(context: Context, transport: String) = GalaxyPreferencePolicy.saveMusicTransport(context, transport)
+
     fun loadMediaAudioChannel(context: Context): Int = GalaxyPreferencePolicy.loadMediaAudioChannel(context)
 
     fun saveMediaAudioChannel(context: Context, channel: Int) = GalaxyPreferencePolicy.saveMediaAudioChannel(context, channel)

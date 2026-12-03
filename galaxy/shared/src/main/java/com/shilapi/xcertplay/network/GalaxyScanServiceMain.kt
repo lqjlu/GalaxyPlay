@@ -16,6 +16,12 @@ object GalaxyScanServiceMain {
     @JvmStatic fun main(args: Array<String>) {
         Thread({ Thread.sleep(12_000); exitProcess(2) }, "galaxy-scanner-deadline")
             .apply { isDaemon = true; start() }
+        // 兜底：任何未捕获异常都必须以协议行结束，否则客户端只会读到空输出并误判为 UNKNOWN。
+        // 只在首次异常时输出，避免重复；不打印异常原文，防止 shell 路径或厂商栈进入日志。
+        Thread.setDefaultUncaughtExceptionHandler { _, _ ->
+            runCatching { println("${GalaxyScanServiceProtocol.HEADER}|${GalaxyScanState.UNKNOWN.name}") }
+            exitProcess(3)
+        }
         val result = try {
             require(Process.myUid() in setOf(0, 2000))
             require(args.size == 1)
@@ -54,7 +60,10 @@ object GalaxyScanServiceMain {
         val scanner = Class.forName("android.net.wifi.WifiScanner")
         val connected = CountDownLatch(1)
         var accepted = false
-        val thread = HandlerThread("galaxy-scanner-control").apply { start() }
+        // 本助手是一次性进程：协议行输出后主流程立即 exitProcess，looper 线程随进程一起回收。
+        // 不调用 quit/quitSafely：Flyme Android 11 上 quitSafely 与 Looper.loop() 退出竞态，
+        // 令 galaxy-scanner-control 抛 getThread() 空指针并杀掉进程，客户端读不到协议行。
+        val thread = HandlerThread("galaxy-scanner-control").apply { isDaemon = true; start() }
         val local = Messenger(Handler(thread.looper) { message ->
             if (message.what == channel("CMD_CHANNEL_FULLY_CONNECTED")) {
                 accepted = message.arg1 == 0
@@ -75,7 +84,7 @@ object GalaxyScanServiceMain {
             GalaxyScanState.UNKNOWN
         } finally {
             runCatching { send(channel("CMD_CHANNEL_DISCONNECTED")) }
-            thread.quitSafely()
+            // 不退出 looper：进程马上 exitProcess，quitSafely 在本固件上有致命竞态。
         }
     }
 }

@@ -2,6 +2,7 @@ package com.shilapi.xcertplay
 
 import android.app.Activity
 import org.junit.Assert.*
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -106,6 +107,22 @@ class L7AudioPreferencesTest {
         assertEquals(3, AirPlayPersistence.loadMediaAudioChannel(context))
         assertEquals(6, AirPlayPersistence.loadNavigationAudioChannel(context))
         assertFalse(AirPlayPersistence.loadAudioFocusEnabled(context))
+    }
+
+    @Test fun musicTransportDefaultsToCarPlayAndRejectsUnknownValues() {
+        val context = context()
+        val prefs = context.getSharedPreferences("xcertplay_airplay", 0)
+        assertEquals(GalaxyPreferencePolicy.MUSIC_TRANSPORT_CARPLAY, AirPlayPersistence.loadMusicTransport(context))
+        AirPlayPersistence.saveMusicTransport(context, GalaxyPreferencePolicy.MUSIC_TRANSPORT_A2DP)
+        assertEquals(GalaxyPreferencePolicy.MUSIC_TRANSPORT_A2DP, AirPlayPersistence.loadMusicTransport(context))
+        prefs.edit().putString("music_transport", "SOMETHING_ELSE").commit()
+        assertEquals(GalaxyPreferencePolicy.MUSIC_TRANSPORT_CARPLAY, AirPlayPersistence.loadMusicTransport(context))
+        assertThrows(IllegalArgumentException::class.java) {
+            AirPlayPersistence.saveMusicTransport(context, "SOMETHING_ELSE")
+        }
+        AirPlayPersistence.saveMusicTransport(context, GalaxyPreferencePolicy.MUSIC_TRANSPORT_A2DP)
+        AirPlayPersistence.restoreUsageAudioDefaults(context)
+        assertEquals(GalaxyPreferencePolicy.MUSIC_TRANSPORT_CARPLAY, AirPlayPersistence.loadMusicTransport(context))
     }
 
     @Test fun presetsPersistAndInvalidOverridesFallBackToBuiltin() {

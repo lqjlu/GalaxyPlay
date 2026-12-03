@@ -1,0 +1,4 @@
+<resources>
+    <string name="l7_music_via_bluetooth">音乐交给原车蓝牙</string>
+    <string name="l7_music_via_bluetooth_note">开启后，音乐由手机通过原车蓝牙 A2DP 播放，CarPlay 不再本地输出音乐或抢占媒体焦点，避免两路声音互相打断；导航、Siri 和通话不受影响。关闭则恢复 CarPlay Wi-Fi 本地播放。下次连接生效。</string>
+</resources>

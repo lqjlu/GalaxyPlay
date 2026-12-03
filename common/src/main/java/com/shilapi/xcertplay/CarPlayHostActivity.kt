@@ -3636,7 +3636,10 @@ class CarPlayHostActivity : ComponentActivity() {
                 "location=${config.locationReportingEnabled} " +
                 "mfi=${config.mfiTarget}",
         )
-        val localMusic = !l7DebugLogs || GalaxyMusicPlayback.localEnabled(this)
+        // 音乐归属选“原车蓝牙 A2DP”时关闭本地音乐渲染：不建音乐 AudioTrack、不注册本地
+        // MediaSession、不请求媒体焦点，避免与手机 A2DP 双路出声抢焦点；导航/Siri/通话不受影响。
+        val bluetoothMusic = AirPlayPersistence.loadMusicTransport(this) == GalaxyPreferencePolicy.MUSIC_TRANSPORT_A2DP
+        val localMusic = (!l7DebugLogs || GalaxyMusicPlayback.localEnabled(this)) && !bluetoothMusic
         val renderer = createMediaSink(
             videoWidth = airPlayConfig.main.widthPixels,
             videoHeight = airPlayConfig.main.heightPixels,

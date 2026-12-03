@@ -14,6 +14,11 @@ internal object GalaxyPreferencePolicy {
     private const val KEY_AUDIO_FOCUS_ENABLED = "audio_focus_enabled"
     private const val KEY_L7_AUDIO_BUS_ENABLED = "l7_audio_bus_enabled"
     private const val KEY_BLUETOOTH_MEDIA_EXCLUSIVE = "bluetooth_media_exclusive"
+    // 音乐输出归属：默认 CarPlay Wi-Fi 本地播放；开启后让位给原车蓝牙 A2DP，仅为传输归属，
+    // 不是 usage、传统流编号或 deviceId，导航/Siri/通话的路由不受影响。
+    private const val KEY_MUSIC_TRANSPORT = "music_transport"
+    const val MUSIC_TRANSPORT_CARPLAY = "CARPLAY_WIFI"
+    const val MUSIC_TRANSPORT_A2DP = "BLUETOOTH_A2DP"
     private const val KEY_MEDIA_AUDIO_CHANNEL = "media_audio_channel"
     private const val KEY_ASSISTANT_AUDIO_CHANNEL = "assistant_audio_channel"
     private const val KEY_NAVIGATION_AUDIO_CHANNEL = "navigation_audio_channel"
@@ -52,6 +57,7 @@ internal object GalaxyPreferencePolicy {
             .putBoolean(KEY_L7_AUDIO_BUS_ENABLED, false)
             .putBoolean(KEY_ADVANCED_AUDIO_CHANNEL_MAPPING, true)
             .putBoolean(KEY_CALL_PROCESSING_ENABLED, true)
+            .putString(KEY_MUSIC_TRANSPORT, MUSIC_TRANSPORT_CARPLAY)
             .putInt(KEY_MEDIA_AUDIO_CHANNEL, 101)
             .putInt(KEY_ASSISTANT_AUDIO_CHANNEL, 102)
             .putInt(KEY_NAVIGATION_AUDIO_CHANNEL, 103)
@@ -90,6 +96,19 @@ internal object GalaxyPreferencePolicy {
     fun saveBluetoothMediaExclusive(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_BLUETOOTH_MEDIA_EXCLUSIVE, enabled).apply()
+    }
+
+    /** 未知值回落到 CarPlay Wi-Fi，普通签名与老配置不会被误切到蓝牙归属。 */
+    fun loadMusicTransport(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_MUSIC_TRANSPORT, MUSIC_TRANSPORT_CARPLAY)
+            .takeIf { it == MUSIC_TRANSPORT_CARPLAY || it == MUSIC_TRANSPORT_A2DP }
+            ?: MUSIC_TRANSPORT_CARPLAY
+
+    fun saveMusicTransport(context: Context, transport: String) {
+        require(transport == MUSIC_TRANSPORT_CARPLAY || transport == MUSIC_TRANSPORT_A2DP)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_MUSIC_TRANSPORT, transport).apply()
     }
 
     fun loadMediaAudioChannel(context: Context): Int =

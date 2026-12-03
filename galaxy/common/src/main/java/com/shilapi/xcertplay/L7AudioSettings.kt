@@ -35,6 +35,17 @@ internal object L7AudioSettings {
                 text(R.string.contrib_audio_home_toggle_audio_focus_desc), AirPlayPersistence.loadAudioFocusEnabled(context)) {
                 AirPlayPersistence.saveAudioFocusEnabled(context, it)
             })
+            // 音乐输出归属：关闭时 CarPlay Wi-Fi 本地播放（默认）；开启时让位原车蓝牙 A2DP。
+            // 仅决定音乐传输归属，不改 usage/传统流/deviceId，也不影响导航、Siri 与通话。
+            card.addView(L7Components.switchRow(context, text(R.string.l7_music_via_bluetooth),
+                text(R.string.l7_music_via_bluetooth_note),
+                AirPlayPersistence.loadMusicTransport(context) == GalaxyPreferencePolicy.MUSIC_TRANSPORT_A2DP) {
+                change(context) {
+                    AirPlayPersistence.saveMusicTransport(context,
+                        if (it) GalaxyPreferencePolicy.MUSIC_TRANSPORT_A2DP
+                        else GalaxyPreferencePolicy.MUSIC_TRANSPORT_CARPLAY)
+                }
+            })
             card.addView(L7Components.switchRow(context, text(R.string.l7_call_processing),
                 text(R.string.l7_call_processing_note), AirPlayPersistence.loadCallProcessingEnabled(context)) {
                 AirPlayPersistence.saveCallProcessingEnabled(context, it)
