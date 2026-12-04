@@ -107,37 +107,40 @@ internal class L7NavigationRail(context: Context, onSelect: (String) -> Unit) : 
         setMargins(dp(8), 0, dp(8), dp(6))
     }
 
-    /** 设置页整高左栏：按整列实际高度算出每项高度，首尾分别贴住上下两端。 */
+    /**
+     * 设置页整高左栏：可见入口按权重均分整列。
+     *
+     * 这里必须交给 LinearLayout 在每次布局时现算，不能预先算好每项像素高度：条目高度取决于左栏高度，
+     * 左栏高度又取决于底板内边距，而内边距是按底部系统栏覆盖量在布局过程中改写的。缓存像素值会把这个
+     * 循环锁在改内边距之前的旧高度上，末项就被压在系统栏下面。
+     */
     fun setStretch(value: Boolean) {
         if (stretched == value) return
         stretched = value
+        scroll.isFillViewport = value
         scroll.layoutParams = LinearLayout.LayoutParams(-1, if (value) -1 else -2)
+        // fillViewport 会把内容撑到可视高度，权重条目再在这个高度上均分。
         navigation.layoutParams = FrameLayout.LayoutParams(-1, -2)
         layoutParams = LinearLayout.LayoutParams(-1, if (value) -1 else -2)
-        buttons.values.forEach { it.layoutParams = itemParams() }
+        applyItems()
         requestLayout()
-        // 视图已经测量过时立即重排，避免要等下一次交互才对齐。
-        if (value) post { applyStretch() }
     }
 
-    private fun applyStretch() {
+    /** 可见入口变化后重新分配权重：隐藏「重连」时其余入口自动重新均分。 */
+    fun restretch() {
         if (!stretched) return
-        val visible = buttons.values.filter { it.visibility != View.GONE }
-        val available = height - paddingTop - paddingBottom
-        if (visible.isEmpty() || available <= 0) return
-        val gap = dp(6)
-        val itemHeight = ((available - gap * visible.size) / visible.size).coerceAtLeast(dp(72))
-        buttons.values.forEach { item ->
-            item.layoutParams = if (item.visibility == View.GONE) itemParams() else itemParams(itemHeight)
-        }
-        // 内容超过可视区时仍可滚动，刚好放下时不留多余空白。
-        navigation.layoutParams = FrameLayout.LayoutParams(-1, -2)
+        applyItems()
         requestLayout()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        if (stretched) applyStretch()
+    private fun applyItems() {
+        buttons.values.forEach { item ->
+            item.layoutParams = if (stretched && item.visibility != View.GONE) stretchedParams() else itemParams()
+        }
+    }
+
+    private fun stretchedParams() = LinearLayout.LayoutParams(-1, 0, 1f).apply {
+        setMargins(dp(8), 0, dp(8), dp(6))
     }
 
     fun setConnected(value: Boolean) {
@@ -150,7 +153,7 @@ internal class L7NavigationRail(context: Context, onSelect: (String) -> Unit) : 
             L7Ui.refresh(it)
         }
         // 重连入口出现或消失会改变条目数量，整高左栏需要重新均分。
-        if (stretched) applyStretch()
+        restretch()
         L7Ui.refresh(this)
     }
 

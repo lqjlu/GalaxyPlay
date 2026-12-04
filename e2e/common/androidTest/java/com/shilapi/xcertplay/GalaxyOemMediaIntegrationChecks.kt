@@ -94,8 +94,7 @@ object GalaxyOemMediaIntegrationChecks {
             port.prepare(lyric, cover)
             check(port.update(lyric, cover))
             check(sdk.published.uuid == uuid) { "歌词更新不能更换曲目 UUID" }
-            // 标题位保持切歌时记忆的歌名，当前歌词句单独上报。
-            check(sdk.published.title == song.title && sdk.published.currentLyricSentence == title && sdk.published.artwork == cover)
+            check(sdk.published.title == title && sdk.published.artwork == cover)
             port.progress(lyric.elapsedMillis!! + 1000)
             check(sdk.client.musicPlaybackInfo.uuid == uuid)
         }

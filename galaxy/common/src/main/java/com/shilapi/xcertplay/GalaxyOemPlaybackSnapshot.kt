@@ -9,7 +9,6 @@ import java.lang.reflect.InvocationHandler
 internal class GalaxyOemPlaybackSnapshot(
     context: Context,
     private val value: CarPlayNowPlaying,
-    private val songTitle: String?,
     private val source: Int,
     private val uuid: String,
     private val valid: () -> Boolean,
@@ -29,13 +28,9 @@ internal class GalaxyOemPlaybackSnapshot(
             else -> null
         }
         return when (method.name) {
-            // CarPlay 的 title 会随逐句歌词滚动更新；切歌瞬间的 title 才是歌名。
-            // 标题位显示记忆的歌名，当前歌词句单独上报给原厂小窗的歌词位。
-            "getTitle" -> songTitle ?: value.title
+            "getTitle" -> value.title
             "getArtist" -> value.artist
             "getAlbum" -> value.album
-            "getCurrentLyricSentence", "getLyricContent" -> value.title
-            "getLyric" -> null
             "getDuration" -> value.durationMillis ?: 0L
             "getArtwork" -> artwork()
             "getSourceType" -> source

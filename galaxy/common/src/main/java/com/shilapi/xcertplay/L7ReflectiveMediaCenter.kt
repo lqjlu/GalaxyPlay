@@ -38,8 +38,6 @@ internal class L7ReflectiveMediaCenter(
     @Volatile private var snapshotRevision = 0L
     private val trackSession = java.util.UUID.randomUUID().toString()
     private var track = 0L
-    // CarPlay 的 title 随逐句歌词滚动，切歌瞬间才是歌名；这里记忆歌名，歌词句由快照单独上报。
-    @Volatile private var songTitle: String? = null
     override var source = L7MediaCenterPort.CARPLAY_SOURCE
         private set
     @Volatile private var valid = true
@@ -134,14 +132,8 @@ internal class L7ReflectiveMediaCenter(
     override fun prepare(value: CarPlayNowPlaying, artwork: Uri?) {
         if (!valid) return
         // CarPlay 可把逐句歌词放在标题中；文字继续更新，但不能据此更换中控和 DIM 的曲目 UUID。
-        // 切歌（作者/专辑/时长/封面变化）时 title 是歌名，之后同曲目内的 title 变化是歌词句。
         if (latest.artist != value.artist || latest.album != value.album ||
-            latest.artworkTransferId != value.artworkTransferId || latest.durationMillis != value.durationMillis) {
-            track++
-            songTitle = value.title
-        }
-        // 首帧或字段缺失时兜底：尚未记住歌名就用当前 title，避免标题位落空。
-        if (songTitle.isNullOrBlank()) songTitle = value.title
+            latest.artworkTransferId != value.artworkTransferId || latest.durationMillis != value.durationMillis) track++
         latest = value
         latestArtwork = artwork
         val revision = ++snapshotRevision
@@ -152,7 +144,7 @@ internal class L7ReflectiveMediaCenter(
         val snapshotTrack = "$trackSession:$track"
         val artworkGetterReported = java.util.concurrent.atomic.AtomicBoolean()
         info = SdkSubclass.create(cls, requireNotNull(contract).infoMethods,
-            GalaxyOemPlaybackSnapshot(app, value, songTitle, source, snapshotTrack, { valid && snapshotRevision == revision }, {
+            GalaxyOemPlaybackSnapshot(app, value, source, snapshotTrack, { valid && snapshotRevision == revision }, {
                 synchronized(this) {
                     if (!valid || snapshotRevision != revision) null else {
                         val caller = android.os.Binder.getCallingUid()
@@ -205,7 +197,6 @@ internal class L7ReflectiveMediaCenter(
         info = null
         latest = CarPlayNowPlaying()
         latestArtwork = null
-        songTitle = null
     }
     override fun close() {
         invalidate()

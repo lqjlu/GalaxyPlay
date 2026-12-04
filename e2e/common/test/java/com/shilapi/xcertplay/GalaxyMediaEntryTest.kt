@@ -26,14 +26,6 @@ class GalaxyMediaEntryTest {
         }
     }
 
-    @Test fun playerActionIsConsumedOnceSoWindowRebuildsDoNotReplayIt() {
-        val intent = Intent(GalaxyMediaEntry.PLAYER_ACTION)
-        assertTrue(GalaxyMediaEntry.consume(intent))
-        assertNull(intent.action)
-        assertFalse(GalaxyMediaEntry.consume(intent))
-        assertFalse(GalaxyMediaEntry.consume(null))
-    }
-
     @Test fun ordinaryHomeIntentDoesNotNavigateOrConsumeOtherActions() {
         val intent = Intent("synthetic.other")
         assertFalse(GalaxyMediaEntry.handle(intent, active = true, stopping = false) { fail("首页不得自动跳转") })

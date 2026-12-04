@@ -1,13 +1,19 @@
 package com.shilapi.xcertplay
 
 import android.content.Context
+import android.content.res.Resources
+import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.shilapi.xcertplay.host.R
 import kotlin.math.abs
 
@@ -22,10 +28,14 @@ internal class L7ProjectionNavigation(
     companion object {
         private const val MENU_WIDTH = 132
         private const val MENU_INSET = 16
+        /** 底部系统栏入场动画结束后再复读一次的延迟，避免首帧按整屏高度定格。 */
+        private const val BOTTOM_RECHECK_DELAY_MS = 500L
         fun settingsColumnWidth(context: Context) = L7Components.dp(context, MENU_WIDTH + MENU_INSET * 2)
     }
 
     private val scrim = View(context)
+    /** 诊断用实例标识：同一进程里设置页与投屏各有一个浮层，日志必须能区分。 */
+    private val tag = "nav@" + Integer.toHexString(System.identityHashCode(this))
     private val panel = LinearLayout(context)
     private val navigation = L7NavigationRail(context) { destination ->
         if (destination != "exit") collapse()
@@ -40,6 +50,8 @@ internal class L7ProjectionNavigation(
     internal var expanded = true
         private set
     private var position = L7FloatingNavigationPreferences.position(context)
+    /** 底部系统栏占用的高度；整高左栏要把它让出去，否则末项会被压在栏下。 */
+    private var bottomInset = 0
     private var downX = 0f
     private var downY = 0f
     private var originX = 0f
@@ -67,6 +79,12 @@ internal class L7ProjectionNavigation(
             setOnTouchListener { _, event -> drag(event) }
         }
         addView(handle, LayoutParams(dp(64), dp(64)))
+        // 车机底部系统栏是独立窗口：内容区被系统内缩时它不覆盖窗口，从全屏投屏切回时又会盖上来。
+        // 只按"本视图底边实际被盖住多少"补偿，两种布局都不会重复内缩。
+        ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+            refreshBottomInset()
+            insets
+        }
         updatePanelLayout()
         refreshAppearance()
         showExpanded(true)
@@ -105,6 +123,61 @@ internal class L7ProjectionNavigation(
         showExpanded(if (wasSettings && !settingsPage) false else expanded)
     }
 
+    /** 底部系统栏覆盖的高度变化后重新分配左栏；系统栏读数与回归共用同一入口。 */
+    internal fun updateBottomInset(value: Int) {
+        if (bottomInset == value) return
+        L7DebugLog.record("$tag bottom col=$column covered=$value h=$height")
+        bottomInset = value
+        updatePanelLayout()
+        // 底板内边距变了左栏会被重新测量；尺寸恰好没变时 onSizeChanged 不回调，主动补一次均分。
+        navigation.restretch()
+    }
+
+    /**
+     * 本视图底边实际被底部系统栏盖住的高度。
+     *
+     * 车机底部系统栏是不透明独立窗口，这里有两种共存状态：内容区被系统内缩时本视图是 1784，系统栏
+     * 不覆盖它；从全屏投屏切回时窗口仍是整屏 1920，系统栏就压在最下面 136px 上。只按“本视图是否
+     * 与屏幕同高”判断：可见显示帧在系统栏入场动画期间会读到中间值，用差值算会出现多算或漏算。
+     */
+    private fun coveredBottom(): Int {
+        if (!isAttachedToWindow) return bottomInset
+        val display = displayHeight()
+        if (display <= 0 || height <= 0) return bottomInset
+        // 只有高度与屏幕一致才算“铺满整屏”；测试或小窗口里高度和屏幕差得远，不能当整屏处理。
+        val fullHeight = abs(height - display) <= display / 100
+        val bar = if (fullHeight) systemBarHeight() else 0
+        return bar.coerceIn(0, display / 8)
+    }
+
+    /** 屏幕高度与系统栏高度取 display 级读数：不受本窗口是否整屏（decorFitsSystemWindows）影响。 */
+    private fun displayHeight(): Int = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+            windowManager()?.maximumWindowMetrics?.bounds?.height() ?: Resources.getSystem().displayMetrics.heightPixels
+        else -> Resources.getSystem().displayMetrics.heightPixels
+    }
+
+    private fun systemBarHeight(): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bar = windowManager()?.maximumWindowMetrics?.windowInsets
+                ?.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())?.bottom ?: 0
+            if (bar > 0) return bar
+        }
+        // 窗口级 insets 只在系统派发过之后才有效，作为次选。
+        return ViewCompat.getRootWindowInsets(this)
+            ?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+    }
+
+    private fun windowManager(): WindowManager? = context.getSystemService(WindowManager::class.java)
+
+    private fun refreshBottomInset() {
+        if (!isAttachedToWindow) return
+        val before = bottomInset
+        updateBottomInset(coveredBottom())
+        // 覆盖量是在本帧布局过程中定的，底板子视图已按旧内边距测完；补一帧让左栏按新高度重新均分。
+        if (bottomInset != before) post { updatePanelLayout() }
+    }
+
     private fun updatePanelLayout() {
         // 五个按钮复用原实例和坐标；应用内把底板延伸为整高左栏，投屏时保持紧凑悬浮卡片。
         val inset = dp(MENU_INSET)
@@ -116,7 +189,10 @@ internal class L7ProjectionNavigation(
             setMargins(margin, margin, margin, margin)
         }
         val padding = if (column) inset else 0
-        panel.setPadding(padding, padding, padding, padding)
+        // 整高左栏把底部系统栏的高度计入内边距，末项落在这段之上而不是栏下。
+        panel.setPadding(padding, padding, padding, if (column) padding + bottomInset else padding)
+        // 内边距数值没变时 setPadding 不会请求布局，但上一帧可能是按旧内边距测量的，这里无条件重排。
+        panel.requestLayout()
         if (column) L7SettingsStyle.navigation(panel) else L7MenuSurface.navigation(panel)
         // 整高左栏让入口沿竖直方向均分，首尾贴住两端。
         navigation.setStretch(column)
@@ -136,9 +212,19 @@ internal class L7ProjectionNavigation(
         positionHandle()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // 从全屏投屏切回首页时，窗口可能没有重新应用系统栏 insets。先请系统补发一次，
+        // 再等底部系统栏入场动画结束后复读一次，避免首帧按整屏高度排完就定格。
+        rootView.requestApplyInsets()
+        post { refreshBottomInset() }
+        postDelayed({ refreshBottomInset() }, BOTTOM_RECHECK_DELAY_MS)
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         positionHandle()
+        refreshBottomInset()
     }
 
     private fun travelX() = (width - dp(64) - dp(16)).coerceAtLeast(0).toFloat()

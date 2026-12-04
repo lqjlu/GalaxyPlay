@@ -62,6 +62,25 @@ class L7ProjectionNavigationTest {
         assertEquals(View.GONE, overlay.getChildAt(0).visibility)
     }
 
+    @Test fun fixedColumnReservesBottomSystemBarSoExitEntranceStaysVisible() {
+        val context = activity()
+        val overlay = L7ProjectionNavigation(context, {}) {}
+        layout(overlay)
+        val panel = overlay.getChildAt(1)
+        val exit = actions(panel).last()
+        fun exitBottom() = IntArray(2).also(exit::getLocationInWindow)[1] + exit.height
+        val inset = L7Components.dp(context, 16)
+        // 车机底部系统栏是不透明独立窗口，盖在铺满整屏的窗口之上：不预留就是末项压在栏下。
+        val bottomBar = 136
+        overlay.updateBottomInset(bottomBar)
+        layout(overlay)
+        layout(overlay)
+        assertEquals(inset + bottomBar, panel.paddingBottom)
+        // 让出系统栏只压缩内容区，底板仍是整高左栏。
+        assertEquals(overlay.height, panel.bottom)
+        assertTrue(exitBottom() <= overlay.height - bottomBar)
+    }
+
     @Test fun connectedCollapseAndManualExpansionKeepFullVideoBounds() {
         val context = activity()
         val root = FrameLayout(context)
