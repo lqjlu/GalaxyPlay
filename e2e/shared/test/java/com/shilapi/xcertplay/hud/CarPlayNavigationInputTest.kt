@@ -6,7 +6,7 @@ import org.junit.Test
 
 class CarPlayNavigationInputTest {
     private var time = 0L
-    private val input = CarPlayNavigationInput { time }
+    private val input = CarPlayNavigationInput(staleNs = 30_000_000_000L) { time }
     private fun tlv(type: Int, bytes: ByteArray) = byteArrayOf(0, (bytes.size + 4).toByte(), 0, type.toByte()) + bytes
     private fun tlv(type: Int, vararg bytes: Int) = tlv(type, bytes.map(Int::toByte).toByteArray())
     private fun active() {

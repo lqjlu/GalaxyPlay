@@ -196,7 +196,7 @@ class GalaxySettingsActivity : ComponentActivity() {
         menuExpanded = savedInstanceState?.getBoolean("home_menu_expanded") ?: false
         render()
         handleWirelessRecovery()
-        GalaxyMediaEntry.handle(intent, CarPlayBackgroundSession.active, CarPlayBackgroundSession.isStopping(), ::openProjection)
+        consumePlayerEntry()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 // 先回分页；回到首页后，只要还有 CarPlay 会话就回投屏（与 DiPlay 一致：
@@ -216,7 +216,7 @@ class GalaxySettingsActivity : ComponentActivity() {
         if (l7Ui) page = L7Routes.normalize(page)
         render()
         handleWirelessRecovery()
-        GalaxyMediaEntry.handle(intent, CarPlayBackgroundSession.active, CarPlayBackgroundSession.isStopping(), ::openProjection)
+        consumePlayerEntry()
     }
     override fun onSaveInstanceState(outState: Bundle) {
         debugGuides.save(outState)
@@ -863,6 +863,15 @@ class GalaxySettingsActivity : ComponentActivity() {
         if (CarPlayBackgroundSession.hasSession()) CarPlayBackgroundSession.stop { runOnUiThread { open() } }
         else open()
     }
+    /** 小窗放大：动作只消费一次；有会话直接回投屏并收掉中转页，过期卡片留在设置首页。 */
+    private fun consumePlayerEntry() {
+        if (!GalaxyMediaEntry.consume(intent)) return
+        if (CarPlayBackgroundSession.active && !CarPlayBackgroundSession.isStopping()) {
+            openProjection()
+            finish()
+        }
+    }
+
     private fun openProjection() {
         if (!L7Agreement.require(this)) return
         L7StartupGuard.authorizeHost(this)

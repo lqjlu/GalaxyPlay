@@ -16,10 +16,15 @@ internal object GalaxyMediaEntry {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    fun handle(intent: Intent, active: Boolean, stopping: Boolean, open: () -> Unit): Boolean {
-        if (intent.action != PLAYER_ACTION) return false
-        // 消费一次，界面重建或重复 onResume 不再执行跳转。
+    /** 读取并清空小窗放大动作；同一 Intent 只生效一次，界面重建或重复回调不再跳转。 */
+    fun consume(intent: Intent?): Boolean {
+        if (intent?.action != PLAYER_ACTION) return false
         intent.action = null
+        return true
+    }
+
+    fun handle(intent: Intent, active: Boolean, stopping: Boolean, open: () -> Unit): Boolean {
+        if (!consume(intent)) return false
         if (active && !stopping) open()
         return true
     }

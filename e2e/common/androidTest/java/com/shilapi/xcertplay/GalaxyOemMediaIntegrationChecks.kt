@@ -9,6 +9,15 @@ import com.shilapi.xcertplay.media.CarPlayNowPlaying
 /** 在 Android VM 调用实际产品适配器，SDK 服务替身仅检查契约与数据。 */
 object GalaxyOemMediaIntegrationChecks {
     @JvmStatic fun run(base: Context) {
+        // 酷我式启动注册：没有播放器 token、没有播放状态时目录已经写好。
+        val bootstrapSdk = MediaCenterAPI.reset()
+        GalaxyOemSourceBootstrap.ensure(base, {
+            L7VendorSdk.Loaded(MediaCenterAPI::class.java.classLoader!!, "SYNTHETIC_SDK")
+        }, { 1 })
+        check(bootstrapSdk.sourceController.writes == 1)
+        check(bootstrapSdk.sourceController.configuration.any { it.packageName == base.packageName })
+        check(bootstrapSdk.client == null && bootstrapSdk.sources == null)
+
         for (model in listOf("l6", "l7")) {
             val context = GalaxyConfigurationContext(base, GalaxyProfile("synthetic", "synthetic", 1, 0,
                 GalaxyConfigurationFields.factory(base, model)), runtimeOnly = true)
@@ -47,7 +56,7 @@ object GalaxyOemMediaIntegrationChecks {
             val first = sdk.client
             check(first.currentProgress == 5432L && sdk.progress == 5432L)
             val info = first.musicPlaybackInfo
-            check(info === sdk.published && info.title == value.title && info.artwork == cover)
+            check(info === sdk.published && info.title == value.artist && info.artwork == cover)
             check(info.duration == 180123L && info.playbackStatus == 1 && info.sourceType == 6)
             check(info.packageName == context.packageName && info.appIcon.startsWith("android.resource://${context.packageName}/"))
             // 应用主页与当前会话播放入口使用独立 action／请求码，不能复用同一个 PendingIntent。
@@ -77,8 +86,10 @@ object GalaxyOemMediaIntegrationChecks {
             check(sdk.client !== first && !first.onPlay() && sdk.client.onPlay())
             port.invalidate()
             check(!sdk.client.onPlay() && sdk.client.musicPlaybackInfo == null)
-            check(port.sources(intArrayOf()) && port.unregister())
+            check(port.unregister())
             port.close()
+            // 退出只释放播放器；小窗来源声明保留，安装级入口不应随播放结束消失。
+            check(sdk.sources!!.contentEquals(intArrayOf(6)))
             check(sdk.unregistrations == 2 && sdk.releases == 1)
             check(commands.size == 5)
         }
@@ -94,7 +105,10 @@ object GalaxyOemMediaIntegrationChecks {
             port.prepare(lyric, cover)
             check(port.update(lyric, cover))
             check(sdk.published.uuid == uuid) { "歌词更新不能更换曲目 UUID" }
-            check(sdk.published.title == title && sdk.published.artwork == cover)
+            // 标题位保持歌名；当前歌词句写入 URL 编码的 LRC 内容供原车小窗解析。
+            check(sdk.published.title == song.artist && sdk.published.artwork == cover)
+            check(sdk.published.currentLyricSentence == title)
+            check(java.net.URLDecoder.decode(sdk.published.lyricContent, "UTF-8").contains("]$title\n"))
             port.progress(lyric.elapsedMillis!! + 1000)
             check(sdk.client.musicPlaybackInfo.uuid == uuid)
         }

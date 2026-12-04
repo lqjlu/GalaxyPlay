@@ -23,7 +23,11 @@ class L7Application : Application() {
         }
         GalaxyProfiles.install(this)
         L7DebugLog.initialize(this)
-        if (Application.getProcessName() == packageName) L7StartupGuard.install(this)
+        if (Application.getProcessName() == packageName) {
+            L7StartupGuard.install(this)
+            // 酷我等原厂音乐在进程启动时就声明小窗来源目录；此处与播放器会话解耦。
+            GalaxyOemSourceBootstrap.start(this)
+        }
     }
 }
 

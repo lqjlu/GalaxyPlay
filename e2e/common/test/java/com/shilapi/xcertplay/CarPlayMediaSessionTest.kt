@@ -89,6 +89,17 @@ class CarPlayMediaSessionTest {
         } finally { session.close() }
     }
 
+    @Test fun sessionActivityPointsToCurrentPlayerSoMiniWindowShowsExpandButton() {
+        // 原厂小窗依赖会话的 launchIntent 显示放大按钮；必须是带播放动作的入口。
+        val construction = mockConstruction(MediaSession::class.java)
+        try {
+            bridge.onConnected(true); idle()
+            val call = mockingDetails(bridge.session!!).invocations.first { it.method.name == "setSessionActivity" }
+            val pending = call.arguments[0] as android.app.PendingIntent
+            assertEquals(GalaxyMediaEntry.PLAYER_ACTION, shadowOf(pending).savedIntent.action)
+        } finally { bridge.close(); construction.close() }
+    }
+
     @Test fun metadataUpdatesPreservePhonePauseAndDoNotRequestFocus() {
         // Robolectric 不实现元数据 Binder，捕获框架发布调用及次数。
         val construction = mockConstruction(MediaSession::class.java)

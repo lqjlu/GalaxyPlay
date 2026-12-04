@@ -57,7 +57,10 @@ internal object GalaxyOemSourceRegistration {
             set("appName", String::class.java, context.getString(R.string.app_name))
             set("iconPath", String::class.java, "android.resource://${context.packageName}/${context.applicationInfo.icon}")
             set("sourceTypeList", IntArray::class.java, sources)
-            set("priorityLevel", Int::class.javaPrimitiveType!!, old?.fields?.priority ?: 2)
+            // Flyme Auto 小窗的放大按钮：BasePlayerFragment.b() 用 `if-ne priority, 2` 分支，
+            // 即 priorityLevel == 2 才是 DISABLE（隐藏），不等于 2 才是 NORMAL（显示）。
+            // 车机自带 QQ 音乐、酷我音乐的来源配置均为 1，这里按同一契约对齐。
+            set("priorityLevel", Int::class.javaPrimitiveType!!, 1)
             set("isRunning", Boolean::class.javaPrimitiveType!!, true)
             set("supportMultipleOpen", Boolean::class.javaPrimitiveType!!, old?.fields?.multipleOpen ?: false)
             return snapshot(requireNotNull(builder.getMethod("build").invoke(value)))

@@ -21,6 +21,8 @@ data class CarPlayNavigationSnapshot(
 /** 解析手机字段并保留未知值；不把缺少距离当成零米，不借用其他车型输出。 */
 class CarPlayNavigationInput(
     private val report: (String) -> Unit = {},
+    /** 静默兜底；与 BydHudRouteState 一致，避免低频上报的地图被误清。 */
+    private val staleNs: Long = STALE_NS,
     private val nanoTime: () -> Long = System::nanoTime,
 ) {
     private data class Maneuver(val type: Int? = null, val side: Int = 0, val road: String? = null)
@@ -94,7 +96,7 @@ class CarPlayNavigationInput(
     }
     @Synchronized fun snapshot(): CarPlayNavigationSnapshot {
         val time = nanoTime()
-        if (active && updated?.let { time - it >= 30_000_000_000L } == true) reset()
+        if (active && updated?.let { time - it >= staleNs } == true) reset()
         val hidden = emptySince?.let { time - it >= 3_000_000_000L } == true
         val maneuver = if (hidden) null else maneuvers[index]
         val value = if (!active) CarPlayNavigationSnapshot() else CarPlayNavigationSnapshot(
@@ -102,7 +104,8 @@ class CarPlayNavigationInput(
             maneuver?.side ?: 0, segment.takeUnless { hidden }, remainingMeters, remainingSeconds, arrival, maneuver?.road,
         )
         val shape = "active=${if (active) 1 else 0} roadPresent=${!value.road.isNullOrBlank()} " +
-            "maneuverPresent=${value.maneuverType != null} remainingTimePresent=${value.routeRemainingSeconds != null} " +
+            "maneuverPresent=${value.maneuverType != null} segmentPresent=${value.segmentRemainingMeters != null} " +
+            "remainingTimePresent=${value.routeRemainingSeconds != null} " +
             "remainingDistancePresent=${value.routeRemainingMeters != null} arrivalPresent=${value.arrivalEpochSeconds != null}"
         if (lastReport == Long.MIN_VALUE || time - lastReport >= 5_000_000_000L || shape != lastSnapshotShape) {
             lastReport = time
@@ -128,4 +131,8 @@ class CarPlayNavigationInput(
     private fun text(bytes: ByteArray): String = String(bytes.takeWhile { it != 0.toByte() }.toByteArray(), Charsets.UTF_8)
         .trim().take(256)
     private fun emit(line: String) { runCatching { report(line) } }
+
+    private companion object {
+        const val STALE_NS = Long.MAX_VALUE
+    }
 }

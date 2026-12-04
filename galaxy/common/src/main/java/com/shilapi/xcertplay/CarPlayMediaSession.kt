@@ -171,6 +171,9 @@ internal class CarPlayMediaSession(
         if (session == null && (connected || audioActive || playing)) {
             session = MediaSession(context, "GalaxyPlay").apply {
                 setCallback(callback, handler)
+                // 原厂小窗按会话的 launchIntent 决定是否显示放大按钮；缺失时按钮不出现。
+                // 指向当前播放入口，由 GalaxySettingsActivity 幂等消费后返回投屏画面。
+                setSessionActivity(GalaxyMediaEntry.pendingIntent(context, player = true))
                 setMetadata(NowPlayingMetadata.androidMetadata(nowPlaying, artwork))
                 isActive = true
             }

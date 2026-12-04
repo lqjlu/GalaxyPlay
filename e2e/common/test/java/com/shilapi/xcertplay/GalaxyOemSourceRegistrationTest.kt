@@ -35,7 +35,7 @@ class GalaxyOemSourceRegistrationTest {
         assertEquals(context.getString(R.string.app_name), own.appName)
         assertEquals("android.resource://${context.packageName}/${context.applicationInfo.icon}", own.iconPath)
         assertArrayEquals(intArrayOf(6, 13), own.sourceTypeList)
-        assertEquals(2, own.priorityLevel)
+        assertEquals(1, own.priorityLevel)
         assertTrue(own.isRunning)
         assertEquals("PRESENT", register(Api(controller)))
         assertEquals(1, controller.writes)
@@ -47,7 +47,8 @@ class GalaxyOemSourceRegistrationTest {
         assertEquals("UPDATED", register(Api(controller), 0))
         val own = controller.configuration.single()
         assertArrayEquals(intArrayOf(13, 6, 0), own.sourceTypeList)
-        assertEquals(5, own.priorityLevel)
+        // 小窗放大按钮在 priorityLevel == 2 时反而 DISABLE；与酷我/QQ 音乐一致取 1。
+        assertEquals(1, own.priorityLevel)
         assertTrue(own.isSupportMultipleOpen)
         assertEquals("PRESENT", register(Api(controller)))
         assertEquals(2, controller.writes)

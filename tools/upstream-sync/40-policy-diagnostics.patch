@@ -8514,6 +8514,22 @@
      }
  
      fun clear(): Boolean {
+@@ -221,7 +229,14 @@
+         const val ROUTE_GUIDANCE_UPDATE = 0x5201
+         const val ROUTE_GUIDANCE_MANEUVER_UPDATE = 0x5202
+         private const val TLV_HEADER_BYTES = 4
+-        private const val STALE_ROUTE_NS = 30_000_000_000L
++        /**
++         * 静默兜底时长：不设上限。
++         *
++         * 百度地图只在路线变化时发送 0x5201，导航中可能长时间无新帧；原先 30 秒会把仍在
++         * 导航的指引误清（高德发送频繁所以不受影响）。导航结束由 NoRouteSet(0)/Arrived(2)
++         * 清理，会话断开由 BydNavigationOutputs.endNow() 清理，不需要靠静默推断结束。
++         */
++        private const val STALE_ROUTE_NS = Long.MAX_VALUE
+         private const val EMPTY_LIST_HIDE_NS = 3_000_000_000L
+     }
+ }
 --- a/shared/src/main/java/com/shilapi/xcertplay/hud/BydNavigationOutputs.kt
 +++ b/shared/src/main/java/com/shilapi/xcertplay/hud/BydNavigationOutputs.kt
 @@ -2,11 +2,13 @@

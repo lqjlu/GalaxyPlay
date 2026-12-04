@@ -363,7 +363,7 @@ internal class L7MediaCenterSession(
         snapshot = Snapshot(CarPlayNowPlaying(), null)
         try { worker.execute {
             operations.flush()
-            safely("clearSources") { port.sources(intArrayOf()) }
+            // 来源目录是安装级入口：退出只撤销播放器会话，不能清空小窗列表。
             safely("unregister") { port.unregister() }
             safely("release") { port.close(); "RETURNED" }
             evidence.released()

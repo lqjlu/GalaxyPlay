@@ -65,7 +65,12 @@ internal class GalaxyNavigationContract(loader: ClassLoader,
                 "TurnIconId" to GalaxyNavigationIcons.fromCarPlay(value.maneuverType, value.drivingSide),
                 "CurrentRoadName" to value.currentRoad.orEmpty(),
                 "NextRoadName" to (value.nextRoad ?: value.road).orEmpty(),
-                "NextTurnDistance" to number(value.segmentRemainingMeters),
+                // 部分地图（如百度）不发下一转距离，原厂 HUD 收到 -1 会判定无指引；
+                // 此时退回路线剩余距离，保证指引可见，距离偏大但方向与路名仍正确。
+                "NextTurnDistance" to run {
+                    val segment = number(value.segmentRemainingMeters)
+                    if (segment >= 0) segment else number(value.routeRemainingMeters)
+                },
                 "RemainDistance" to number(value.routeRemainingMeters),
                 "RemainTime" to number(value.routeRemainingSeconds),
             )

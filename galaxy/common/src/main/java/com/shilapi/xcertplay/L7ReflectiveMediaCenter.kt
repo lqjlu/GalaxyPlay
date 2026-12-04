@@ -38,6 +38,8 @@ internal class L7ReflectiveMediaCenter(
     @Volatile private var snapshotRevision = 0L
     private val trackSession = java.util.UUID.randomUUID().toString()
     private var track = 0L
+    // CarPlay 把逐句歌词放在 title、歌名放在 artist；切歌后同曲目的 title 变化即歌词滚动。
+    @Volatile private var songTitle: String? = null
     override var source = L7MediaCenterPort.CARPLAY_SOURCE
         private set
     @Volatile private var valid = true
@@ -134,6 +136,8 @@ internal class L7ReflectiveMediaCenter(
         // CarPlay 可把逐句歌词放在标题中；文字继续更新，但不能据此更换中控和 DIM 的曲目 UUID。
         if (latest.artist != value.artist || latest.album != value.album ||
             latest.artworkTransferId != value.artworkTransferId || latest.durationMillis != value.durationMillis) track++
+        // 标题位显示歌名：手机把歌词写进 title 时，artist 携带的才是歌名。
+        songTitle = value.artist?.takeIf { it.isNotBlank() && it != value.title } ?: value.title
         latest = value
         latestArtwork = artwork
         val revision = ++snapshotRevision
@@ -144,7 +148,9 @@ internal class L7ReflectiveMediaCenter(
         val snapshotTrack = "$trackSession:$track"
         val artworkGetterReported = java.util.concurrent.atomic.AtomicBoolean()
         info = SdkSubclass.create(cls, requireNotNull(contract).infoMethods,
-            GalaxyOemPlaybackSnapshot(app, value, source, snapshotTrack, { valid && snapshotRevision == revision }, {
+            GalaxyOemPlaybackSnapshot(app, value, songTitle,
+                GalaxyOemPlaybackSnapshot.lyricContent(value.title, value.elapsedMillis),
+                source, snapshotTrack, { valid && snapshotRevision == revision }, {
                 synchronized(this) {
                     if (!valid || snapshotRevision != revision) null else {
                         val caller = android.os.Binder.getCallingUid()
@@ -197,6 +203,7 @@ internal class L7ReflectiveMediaCenter(
         info = null
         latest = CarPlayNowPlaying()
         latestArtwork = null
+        songTitle = null
     }
     override fun close() {
         invalidate()

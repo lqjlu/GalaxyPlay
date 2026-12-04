@@ -59,7 +59,7 @@ class L7ManualReportingTest {
         override fun close() { calls.add("unregister") }
     }
 
-    @Test fun mediaUpdatesActualPortAndClearsBothSourcesAndRegistrationOnEnd() {
+    @Test fun mediaUpdatesActualPortAndKeepsSourceCatalogWhileClearingRegistrationOnEnd() {
         val port = Media()
         val test = L7ManualMediaReport(app, logs::add, { releases++ }, { current }, port, direct)
         test.start()
@@ -79,7 +79,9 @@ class L7ManualReportingTest {
         assertNull(port.values.last().artworkTransferId)
         assertNull(port.covers.last())
         test.close(); test.close()
-        assertEquals(listOf("invalidate", "sources:", "unregister", "close"), port.calls.takeLast(4))
+        // 小窗来源目录是安装级入口：结束只注销播放器，不能清空已声明的来源。
+        assertEquals(listOf("invalidate", "unregister", "close"), port.calls.takeLast(3))
+        assertFalse(port.calls.contains("sources:"))
         assertEquals(1, releases)
         val count = port.values.size
         test.action(L7ReportingAction.TRACK)

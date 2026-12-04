@@ -157,6 +157,18 @@ class BydHudRouteStateTest {
     }
 
     @Test
+    fun `default keeps guidance through long silence because Baidu only sends on route changes`() {
+        var now = 0L
+        val state = populatedState(nanoTime = { now }, staleRouteNs = Long.MAX_VALUE)
+        now = 60L * 60 * 1_000_000_000L // 静默一小时
+        assertEquals(2, state.current()!!.maneuver)
+        // 显式结束仍然立即清理
+        assertEquals(BydHudRouteChange.CLEAR,
+            state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 2))))
+        assertNull(state.current())
+    }
+
+    @Test
     fun `clear prevents a keepalive from restoring guidance`() {
         val state = populatedState()
         state.clear()
@@ -170,8 +182,11 @@ class BydHudRouteStateTest {
     private fun populatedState(
         nanoTime: () -> Long = System::nanoTime,
         keepAcrossNoRoute: Boolean = false,
+        // 测试验证超时机制本身，显式用 30 秒；生产默认已延长到 30 分钟。
+        staleRouteNs: Long = 30_000_000_000L,
     ): BydHudRouteState =
-        BydHudRouteState(nanoTime, keepAcrossNoRoute = keepAcrossNoRoute).also { state ->
+        BydHudRouteState(nanoTime, staleRouteNs = staleRouteNs,
+            keepAcrossNoRoute = keepAcrossNoRoute).also { state ->
         state.accept(
             BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE,
             tlvs(tlv(0x01, 0, 1), tlv(0x03, 2), tlv(0x08, 0)),

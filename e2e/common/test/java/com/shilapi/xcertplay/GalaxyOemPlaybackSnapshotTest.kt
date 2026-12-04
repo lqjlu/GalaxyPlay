@@ -24,6 +24,9 @@ class GalaxyOemPlaybackSnapshotTest {
         fun getPlayerIntent(): PendingIntent? = null
         fun getArtwork(): Uri? = null
         fun getUuid(): String? = null
+        fun getLyricContent(): String? = null
+        fun getCurrentLyricSentence(): String? = null
+        fun getLyric(): Uri? = null
         fun getVip(): Int = -1
         fun getPlayingMediaListType(): Int = 0
         fun isSupportCollect(): Boolean = true
@@ -35,8 +38,9 @@ class GalaxyOemPlaybackSnapshotTest {
     private var active = true
     private var cover = Uri.parse("content://synthetic/current")
     private val value = CarPlayNowPlaying(title = "synthetic", durationMillis = 180123, playing = true, playbackKnown = true)
-    private fun snapshot(control: Boolean = true) = GalaxyOemPlaybackSnapshot(app, value, 6, "track-one",
-        { active }, { cover }, control)
+    private fun snapshot(control: Boolean = true, songTitle: String? = "歌名",
+                         lyric: String? = GalaxyOemPlaybackSnapshot.lyricContent("歌词句", 12_340)) =
+        GalaxyOemPlaybackSnapshot(app, value, songTitle, lyric, 6, "track-one", { active }, { cover }, control)
     private fun get(snapshot: GalaxyOemPlaybackSnapshot, name: String) = snapshot.invoke(null, Getters::class.java.getMethod(name), null)
 
     @Test fun cardHasOwnIconAndImmutableReturnIntentAndOriginalMilliseconds() {
@@ -68,6 +72,18 @@ class GalaxyOemPlaybackSnapshotTest {
         assertEquals("track-one", get(snapshot, "getUuid"))
         assertEquals(true, get(snapshot(), "isSupportVrCtrlPlayStatus"))
     }
+    @Test fun titleUsesSongNameAndLyricContentIsUrlEncodedLrc() {
+        val snapshot = snapshot()
+        assertEquals("歌名", get(snapshot, "getTitle"))
+        assertEquals(value.title, get(snapshot, "getCurrentLyricSentence"))
+        assertNull(get(snapshot, "getLyric"))
+        val content = get(snapshot, "getLyricContent") as String
+        assertEquals("[00:12.34]歌词句\n", java.net.URLDecoder.decode(content, "UTF-8"))
+        assertNull(GalaxyOemPlaybackSnapshot.lyricContent(null, 0L))
+        assertEquals("[00:00.00]起点\n", java.net.URLDecoder.decode(
+            GalaxyOemPlaybackSnapshot.lyricContent("起点", null), "UTF-8"))
+    }
+
     @Test fun invalidatedSnapshotCannotExposeArtworkOrReturnIntentOrControlCapabilities() {
         val snapshot = snapshot(); active = false
         for (name in listOf("getTitle", "getArtwork", "getLaunchIntent", "getPlayerIntent", "getAppIcon")) assertNull(get(snapshot, name))

@@ -16,6 +16,9 @@ public class MusicPlaybackInfo {
     public android.app.PendingIntent getLaunchIntent() { return null; }
     public android.app.PendingIntent getPlayerIntent() { return null; }
     public String getUuid() { return null; }
+    public String getLyricContent() { return null; }
+    public String getCurrentLyricSentence() { return null; }
+    public android.net.Uri getLyric() { return null; }
     public boolean isSupportCollect() { return false; }
     public boolean isSupportDownload() { return false; }
     public boolean isSupportLoopModeSwitch() { return true; }

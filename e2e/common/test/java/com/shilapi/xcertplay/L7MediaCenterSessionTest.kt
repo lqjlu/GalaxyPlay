@@ -396,7 +396,8 @@ class L7MediaCenterSessionTest {
         assertFalse(port.command(CarPlayMediaButton.PLAY))
         assertEquals(1, port.calls.count { it == "invalidate" })
         assertEquals(1, port.calls.count { it == "close" })
-        assertTrue(port.calls.contains("sources:"))
+        assertEquals(1, port.calls.count { it == "sources:13" })
+        assertFalse(port.calls.contains("sources:"))
     }
     @Test fun disconnectDuringBlockedRegistrationCannotPublishOldSource() {
         session.start(); worker.drain(); port.duringRegister = { session.close() }
